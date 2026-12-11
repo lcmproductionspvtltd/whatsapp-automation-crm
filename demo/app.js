@@ -1257,6 +1257,63 @@
     } catch (e) { $('#tlist').innerHTML = `<div class="note warn">${ic('alert', 'sm')}<span>${esc(e.message)}</span></div>`; }
   };
 
+
+  // ======================================================================
+  // Meta Embedded Signup — official one-click connect (new number or coexistence)
+  // ======================================================================
+  let fbReady = null;
+  function loadFacebookSdk(meta) {
+    if (fbReady) return fbReady;
+    fbReady = new Promise((resolve, reject) => {
+      window.fbAsyncInit = () => { window.FB.init({ appId: meta.app_id, autoLogAppEvents: true, xfbml: false, version: meta.graph_version || 'v25.0' }); resolve(window.FB); };
+      const s = document.createElement('script');
+      s.src = 'https://connect.facebook.net/en_US/sdk.js';
+      s.async = true; s.defer = true; s.crossOrigin = 'anonymous';
+      s.onerror = () => { fbReady = null; reject(new Error('Could not load Meta\'s login window. Check your internet connection or ad-blocker.')); };
+      document.head.append(s);
+    });
+    return fbReady;
+  }
+  /** Opens Meta's official signup popup. coexistence = keep using the WhatsApp Business app on the phone. */
+  async function metaConnect(coexistence) {
+    const meta = meInfo.meta;
+    if (!meta) return toast('The owner needs to add the Meta app first (Accounts → Meta app).', true);
+    if (!window.isSecureContext) return toast('Meta login needs https://. Open the app through its https address.', true);
+    let FB;
+    try { FB = await loadFacebookSdk(meta); } catch (e) { return fail(e); }
+    const session = {};
+    const onMsg = (ev) => {
+      if (!/(^|\.)facebook\.com$/.test(new URL(ev.origin).hostname)) return;
+      try {
+        const d = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+        if (d && d.type === 'WA_EMBEDDED_SIGNUP') {
+          if (String(d.event).startsWith('FINISH')) Object.assign(session, d.data || {});
+          if (d.event === 'CANCEL') session.cancelled = d.data && d.data.current_step;
+          if (d.event === 'ERROR') session.error = d.data && d.data.error_message;
+        }
+      } catch { /* not ours */ }
+    };
+    window.addEventListener('message', onMsg);
+    const extras = { setup: {}, sessionInfoVersion: '3' };
+    if (coexistence) extras.featureType = 'whatsapp_business_app_onboarding';
+    FB.login((resp) => {
+      // the FINISH message can arrive a moment after the login callback
+      setTimeout(async () => {
+        window.removeEventListener('message', onMsg);
+        const code = resp && resp.authResponse && resp.authResponse.code;
+        if (!code) return toast(session.error || (session.cancelled ? 'Connection cancelled.' : 'Connection was not completed.'), true);
+        const s = modal({ title: 'Connecting your number', body: `<div class="empty"><div><span class="spin"></span><p style="margin-top:12px">Finishing with Meta${coexistence ? ' and starting the chat-history import' : ''}…</p></div></div>` });
+        try {
+          const r = await api('embedded_signup', { body: { code, waba_id: session.waba_id, phone_number_id: session.phone_number_id, coexistence } });
+          meInfo.connected = true; setDots();
+          $('.sheet-body', s).innerHTML = `<div class="conn-ok" style="margin-top:8px"><div class="big">${ic('check', 'lg')}</div><div><b style="font-size:16px">${esc(r.info.display_phone_number || 'Number connected')}</b>
+            <div class="muted small">${coexistence ? 'Your WhatsApp Business app keeps working. Contacts and up to 6 months of chats are being imported — they appear in the inbox over the next minutes.' : 'Your number is live on the official WhatsApp API.'}</div></div></div>`;
+          views.connect();
+        } catch (e) { $('.sheet-body', s).innerHTML = `<div class="note warn">${ic('alert', 'sm')}<span>${esc(e.message)}</span></div>`; }
+      }, 1200);
+    }, { config_id: meta.config_id, response_type: 'code', override_default_response_type: true, extras });
+  }
+
   // ======================================================================
   // CONNECT WHATSAPP NUMBER
   // ======================================================================
@@ -1291,8 +1348,23 @@
           <div class="conn-ok"><div class="big">${ic('check', 'lg')}</div><div class="grow"><b style="font-size:17px">${esc(s.display_phone || 'Connected')}</b><div class="muted small" id="connInfo"><span class="spin" style="width:12px;height:12px"></span> Checking status…</div></div>
             <button class="btn sm danger" id="discBtn">${ic('x', 'sm')}<span class="hide-sm">Disconnect</span></button></div>
         </div>
-        <div class="card"><div class="card-head"><div class="ico">${ic('refresh')}</div><h3>Webhook</h3></div>${webhook}</div>
+        ${s.coexistence === '1' ? `<div class="card"><div class="card-head"><div class="ico">${ic('phone')}</div><div><h3>Shared with your WhatsApp Business app</h3><p class="muted small">Coexistence is on</p></div></div>
+          <ul class="steps" style="list-style:none">
+            <li><span>Messages you send from the phone appear here as <b>From phone</b>, and the bot stays quiet in that chat for ${esc(s.phone_reply_pause_min || '120')} minutes (change it in Settings).</span></li>
+            <li><span>Open the WhatsApp Business app at least once every 13 days, or Meta disconnects the number from the API.</span></li>
+            <li><span>Groups, broadcast lists, disappearing and view-once messages stay on the phone only.</span></li>
+          </ul>
+          <button class="btn sm" id="reSync" style="margin-top:14px">${ic('refresh', 'sm')} Import contacts &amp; chat history again</button></div>` : ''}
+        ${!meInfo.meta || s.coexistence !== '1' ? `<div class="card"><div class="card-head"><div class="ico">${ic('refresh')}</div><h3>Webhook</h3></div>${webhook}</div>` : ''}
         <div class="card"><details><summary style="cursor:pointer;font-weight:650">Change connection details</summary>${form}</details></div>` : `
+        ${meInfo.meta ? `<div class="card"><div class="card-head"><div class="ico">${ic('plug')}</div><div><h3>Connect in one click</h3><p class="muted small">Opens Meta's official window. Nothing to copy.</p></div></div>
+          <div class="connect-choices">
+            <button class="choice" id="esCoex">${ic('phone', 'lg')}<b>I already use this number in the WhatsApp Business app</b><span>Keep the app on your phone <i>and</i> use this CRM on the same number (coexistence). Contacts and up to 6 months of chats are imported.</span></button>
+            <button class="choice" id="esNew">${ic('plus', 'lg')}<b>Connect a new number</b><span>A number that is not on WhatsApp yet — it will work only through this CRM.</span></button>
+          </div>
+          <div class="note">${ic('info', 'sm')}<span>For the Business-app option: update WhatsApp Business on your phone, keep the phone nearby, and confirm when Meta asks (you scan a code or approve in the app). Open the app at least once every 13 days afterwards so the link stays active.</span></div>
+        </div>
+        <details class="card"><summary style="cursor:pointer;font-weight:650">Or connect manually with your own token</summary>` : ''}
         <div class="card"><div class="card-head"><div class="ico">${ic('phone')}</div><h3>1 · Get your number's details from Meta</h3></div>
           <ol class="steps">
             <li><span>Open <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> → <b>Create app</b> → type <b>Business</b> → add <b>WhatsApp</b>.</span></li>
@@ -1304,9 +1376,15 @@
           <div class="note">${ic('info', 'sm')}<span>A number on the official API can't also be logged in to the normal WhatsApp app — unless Meta onboards it in <b>coexistence</b> mode with the WhatsApp Business app.</span></div>
         </div>
         <div class="card"><div class="card-head"><div class="ico">${ic('key')}</div><h3>2 · Paste them here</h3></div>${form}</div>
-        <div class="card"><div class="card-head"><div class="ico">${ic('refresh')}</div><h3>3 · Tell Meta where to send messages</h3></div>${webhook}</div>`, true);
+        <div class="card"><div class="card-head"><div class="ico">${ic('refresh')}</div><h3>3 · Tell Meta where to send messages</h3></div>${webhook}</div>
+        ${meInfo.meta ? '</details>' : ''}`, true);
 
     $$('[data-copy]').forEach((b) => b.onclick = () => { const i = $('#' + b.dataset.copy); i.select(); navigator.clipboard?.writeText(i.value).catch(() => {}); toast('Copied'); });
+    if ($('#esCoex')) $('#esCoex').onclick = () => metaConnect(true);
+    if ($('#esNew')) $('#esNew').onclick = () => metaConnect(false);
+    if ($('#reSync')) $('#reSync').onclick = async () => {
+      try { const x = await api('request_sync', { body: {} }); toast(Object.values(x.sync).every((v) => v === 'requested') ? 'Import requested — chats will appear shortly' : 'Meta answered: ' + Object.values(x.sync).join(' / '), !Object.values(x.sync).every((v) => v === 'requested')); } catch (e) { fail(e); }
+    };
     $('#cForm').onsubmit = async (e) => {
       e.preventDefault();
       $('#cErr').textContent = '';
@@ -1373,6 +1451,7 @@
           ${sw('typing_indicator', 'Show “typing…” to customers', 'Uses WhatsApp\'s official typing indicator before each reply')}
           <div class="grid2">${text('persona_name', 'Assistant name', 'e.g. Riya — used if a customer asks who they are talking to')}${text('timezone', 'Time zone', 'for Good morning / evening')}</div>
           <div class="grid2">${num('typing_min_ms', 'Shortest typing pause (ms)')}${num('typing_max_ms', 'Longest typing pause (ms)')}</div>
+          ${num('phone_reply_pause_min', 'After you reply from your phone, the bot waits (minutes)')}
           <div class="note">${ic('shield', 'sm')}<span>The assistant is friendly and natural, but always honest: if a customer asks whether they're chatting with a bot, it says so and offers a real person.</span></div>
         </div>
         <div class="card"><div class="card-head"><div class="ico">${ic('shield')}</div><h3>Keep your number safe</h3></div>
@@ -1410,7 +1489,25 @@
     $('#view').innerHTML = page(
       pageHead('Accounts', 'Each account has its own login, WhatsApp number, chats, products and flows.', `<button class="btn primary" id="addA">${ic('plus', 'sm')} Create account</button>`),
       `<div class="card" style="margin-bottom:16px;padding:6px 20px 18px"><label class="switch"><input type="checkbox" id="allowSignup"><span>Open sign-up<small>Anyone can create an account from the login page</small></span></label></div>
+       <div class="card" id="metaCard" style="margin-bottom:16px">${loading()}</div>
        <div id="alist">${loading()}</div>`);
+    api('platform').then((P) => {
+      $('#metaCard').innerHTML = `<div class="card-head"><div class="ico">${ic('plug')}</div><div class="grow"><h3>Meta app — one-click connect & coexistence</h3><p class="muted small">${P.app_id && P.config_id ? '✅ Active: every account sees “Connect in one click”.' : 'Add your Meta Tech Provider app so accounts can connect with Meta’s official popup, including numbers already on the WhatsApp Business app.'}</p></div></div>
+        <form id="pForm2"><div class="grid2">
+          <label class="field"><span>App ID</span><input name="app_id" value="${esc(P.app_id)}" inputmode="numeric" placeholder="1234567890"></label>
+          <label class="field"><span>Embedded Signup configuration ID</span><input name="config_id" value="${esc(P.config_id)}" inputmode="numeric" placeholder="from Facebook Login for Business → Configurations"></label>
+          <label class="field"><span>App secret</span><input name="app_secret" value="${P.has_secret ? '••••••••' : ''}" autocomplete="off"></label>
+          <label class="field"><span>Graph API version</span><input name="graph_version" value="${esc(P.graph_version)}"></label></div>
+          <label class="field"><span>Webhook for the Meta app (WhatsApp → Configuration)</span><div class="copy"><input readonly id="pwh" value="${esc(P.webhook_url)}"><button type="button" class="btn" data-copy2="pwh">${ic('copy', 'sm')}</button></div></label>
+          <label class="field"><span>Verify token</span><div class="copy"><input readonly id="pvt" value="${esc(P.verify_token)}"><button type="button" class="btn" data-copy2="pvt">${ic('copy', 'sm')}</button></div></label>
+          <div class="note">${ic('info', 'sm')}<span>Subscribe the webhook to: <b>messages, smb_message_echoes, history, smb_app_state_sync, account_update</b>. Add <b>${esc(P.origin.replace(/^https?:\/\//, ''))}</b> to App Domains and to “Allowed domains for the JavaScript SDK”.</span></div>
+          <button class="btn primary" style="margin-top:14px">${ic('check', 'sm')} Save Meta app</button></form>`;
+      $$('[data-copy2]', $('#metaCard')).forEach((b) => b.onclick = () => { const i = $('#' + b.dataset.copy2); i.select(); navigator.clipboard?.writeText(i.value).catch(() => {}); toast('Copied'); });
+      $('#pForm2').onsubmit = async (e) => {
+        e.preventDefault();
+        try { await api('platform_save', { body: Object.fromEntries(new FormData(e.target)) }); meInfo = await api('me'); toast('Meta app saved'); views.accounts(); } catch (err) { fail(err); }
+      };
+    }).catch((e) => { $('#metaCard').innerHTML = `<p class="err">${esc(e.message)}</p>`; });
     $('#addA').onclick = accountModal;
     try {
       const r = await api('accounts');

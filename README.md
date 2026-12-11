@@ -36,6 +36,7 @@ No unofficial libraries and no WhatsApp Web scraping, so your number isn't at ri
 | 👤 **Human take-over** | "agent / human" pauses the bot for that chat. One tap resumes it. |
 | 👥 **CRM** | Stages, tags, notes, CSV export. |
 | 📋 **Templates** | Message new numbers, or customers after 24 hours, with your Meta-approved templates. |
+| 📲 **One-click connect + coexistence** | Meta's official Embedded Signup popup is built in: connect a new number, or keep using the **WhatsApp Business app** on the same number while the CRM automates it. Contacts and up to 6 months of chats are imported, and the bot pauses when you reply from your phone. |
 | 🔑 **Accounts** | Username/password logins. Each account has its own number, chats, products and flows. The owner can turn public sign-up on or off and create or remove accounts. |
 
 ## Keeping your business number safe
@@ -91,6 +92,34 @@ The **Connect** page walks you through it:
 Send "hi" to your business number from another phone. The welcome message and product list arrive, and the chat appears in the inbox.
 
 > A number on the official API can't be logged in to the normal WhatsApp app at the same time, unless Meta onboards it in **coexistence** mode with the WhatsApp Business app.
+
+## Keep your WhatsApp Business app on the same number (coexistence)
+
+Coexistence lets one number work in the **WhatsApp Business app on your phone and this CRM at the same time**. It's Meta's official feature. You can't switch it on in Meta Business Suite: it only works through Meta's **Embedded Signup** popup, run by a Meta **Tech Provider** app. This CRM includes that popup, so once your Meta app is set up as a Tech Provider, every account gets a **Connect in one click** button.
+
+### A. One-time setup in Meta (owner)
+1. **Verify your business:** [business.facebook.com](https://business.facebook.com) → Settings → Business info / Security centre → **Start verification** (company documents and website).
+2. **Create the app:** [developers.facebook.com/apps](https://developers.facebook.com/apps) → Create app → type **Business** → link it to your verified business portfolio → add **WhatsApp**.
+3. **Become a Tech Provider:** in the app dashboard, under WhatsApp, follow **Become a Tech Provider** (or Meta's *Tech Provider onboarding* guide). Then request **Advanced access** in App Review for `whatsapp_business_management` and `whatsapp_business_messaging`. Until that's approved, only people with a role on your app (admins, developers, testers) can use the popup, which is enough to connect your own number.
+4. **Create the signup configuration:** App dashboard → **Facebook Login for Business → Configurations → Create** → login variation **Embedded Signup** → choose WhatsApp Cloud API and the two permissions above. Copy the **Configuration ID**.
+5. **App settings → Basic:** copy the **App ID** and **App secret**. Add your CRM domain (e.g. `your-crm.onrender.com`) to **App Domains**. Under Facebook Login for Business → Settings, add it to **Allowed domains for the JavaScript SDK**. It must be https.
+6. **Webhook:** App → WhatsApp → **Configuration**. Paste the Callback URL and Verify token from the CRM's **Accounts → Meta app** card, then subscribe to **messages, smb_message_echoes, history, smb_app_state_sync, account_update**.
+7. **In the CRM:** go to **Accounts → Meta app**, enter the App ID, Configuration ID and App secret, then save.
+
+### B. Connect a number that's already in the WhatsApp Business app
+1. Update **WhatsApp Business** on your phone to the latest version, and keep the phone nearby.
+2. In the CRM, go to **Connect → "I already use this number in the WhatsApp Business app"**.
+3. In Meta's popup, log in with Facebook, choose your business, then enter the number. Meta then asks you to confirm on the phone: scan the code shown, or approve in WhatsApp Business.
+4. Done. The CRM asks Meta for your contacts and **up to 6 months of chat history**, which appear in the inbox over the next minutes. If anything is missing, Connect → **Import contacts & chat history again** (Meta only accepts this for a short time after connecting).
+
+### What changes for you
+- Messages you send from the phone show in the inbox as **From phone**. The bot then stays quiet in that chat for 2 hours (Settings → *After you reply from your phone*), so you never talk over each other.
+- **Open the WhatsApp Business app at least every 13 days**, or Meta disconnects the number from the API.
+- Groups, broadcast lists, disappearing and view-once messages stay on the phone only. API throughput is lower than for API-only numbers (fine for a shop).
+- Messages from the phone app stay free. Messages the bot and CRM send use normal WhatsApp API pricing.
+- To stop: in the WhatsApp Business app, go to **Settings → Account → Business Platform → Disconnect**.
+
+> **Other ways to use an existing number:** a regular (non-Business) WhatsApp number, or a Business number you don't want to keep in the app, has to be **deleted from the app** first and then connected as a new number. That loses its chat history on the phone. Using a fresh SIM for the CRM is the simplest option of all.
 
 ## 3. Daily use
 
