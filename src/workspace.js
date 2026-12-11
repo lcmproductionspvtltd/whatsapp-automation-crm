@@ -59,6 +59,11 @@ const DEFAULTS = {
   catalog_send: 'card', // card = photo + details message | catalog = native WhatsApp catalog item
   catalog_menu: '0', // 1 = "View catalog" button instead of the product list
   catalog_synced_at: '',
+  team_visibility: 'all', // agents see: all chats | assigned = their own + unassigned
+  api_webhook_url: '', // Integrations: we POST incoming messages and delivery updates here
+  api_webhook_secret: '',
+  api_webhook_events: 'message.received,message.status',
+  api_bot_reply: '0', // 1 = the bot also chats with contacts created through the API
   send_delay_ms: '900',
   mark_as_read: '1',
 };
@@ -127,6 +132,19 @@ class Workspace {
   get waIndex() {
     return this._('wa_index', {});
   } // wamid -> [contactId, messageId]
+  // Integrations: API keys (only a hash is stored) and lookups for messages sent through the API
+  get apiKeys() {
+    return this._('api_keys', []);
+  }
+  get apiIndex() {
+    return this._('api_index', { refs: {}, msgs: {} });
+  }
+  get apiRefs() {
+    return this.apiIndex.refs;
+  } // reference -> { id, at }
+  get apiMsgs() {
+    return this.apiIndex.msgs;
+  } // message id -> contact id
 
   contact(id) {
     return this.contacts.find((c) => c.id === Number(id));

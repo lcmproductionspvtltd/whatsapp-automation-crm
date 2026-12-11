@@ -15,9 +15,11 @@ module.exports = {
     public_url: baseUrl(req),
   }),
 
-  'POST settings_save': ({ ws, body }) => {
+  'POST settings_save': ({ ws, acc, body }) => {
+    const CONNECTION = ['phone_number_id', 'waba_id', 'access_token', 'app_secret', 'coexistence', 'graph_version'];
     for (const [k, v] of Object.entries(body)) {
       if (!(k in DEFAULTS) || k === 'verify_token') continue;
+      if (acc.workspace_id && CONNECTION.includes(k)) continue; // team members can't change the connection
       if (SECRET_KEYS.includes(k) && String(v).startsWith('••••')) continue; // unchanged secret
       ws.set(k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v).trim());
     }
@@ -29,7 +31,7 @@ module.exports = {
     const pid = String(body.phone_number_id || '').trim();
     if (!/^\d{6,}$/.test(pid))
       fail('Phone number ID should be the long number from Meta → WhatsApp → API Setup (not your phone number).');
-    const other = auth.accounts().list.find((a) => a.id !== ws.id && getWs(a.id).get('phone_number_id') === pid);
+    const other = auth.businesses().find((a) => a.id !== ws.id && getWs(a.id).get('phone_number_id') === pid);
     if (other) fail('This WhatsApp number is already connected to another account.');
     const prev = { ...ws.settingsRaw };
     ws.set('phone_number_id', pid);
@@ -60,7 +62,7 @@ module.exports = {
       pid = String(body.phone_number_id || '').trim();
     if (!code || !/^\d+$/.test(waba) || !/^\d+$/.test(pid))
       fail('Meta did not return the number details. Please try again.');
-    const other = auth.accounts().list.find((a) => a.id !== ws.id && getWs(a.id).get('phone_number_id') === pid);
+    const other = auth.businesses().find((a) => a.id !== ws.id && getWs(a.id).get('phone_number_id') === pid);
     if (other) fail('This WhatsApp number is already connected to another account.');
     let token;
     try {

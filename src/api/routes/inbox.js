@@ -1,5 +1,6 @@
 // API: Conversations, messages and contacts.
 'use strict';
+const auth = require('../../auth');
 const languages = require('../../bot/languages');
 const store = require('../../store');
 const bot = require('../../bot/engine');
@@ -8,15 +9,38 @@ const path = require('path');
 const { kindOf, nowIso } = require('../../util');
 const { fail, STAGES, clearNeeds } = require('../http');
 
+// Team members: who can see a chat, and who sent a message
+const canSee = (ws, acc, c) =>
+  !acc.workspace_id ||
+  acc.team_role === 'manager' ||
+  ws.get('team_visibility') !== 'assigned' ||
+  !c.assigned_to ||
+  c.assigned_to === acc.id;
+const sender = (acc) => ({ agent_id: acc.id, agent_name: acc.name || acc.username });
+function visibleContact(ws, acc, id) {
+  const c = ws.contact(id) || fail('Contact not found', 404);
+  if (!canSee(ws, acc, c)) fail('This chat is assigned to someone else', 403);
+  return c;
+}
+// Replying to an unassigned chat makes it yours
+function claim(ws, acc, c) {
+  if (!c.assigned_to) {
+    c.assigned_to = acc.id;
+    ws.save('contacts');
+  }
+}
+
 module.exports = {
-  'GET conversations': ({ ws, query }) => {
+  'GET conversations': ({ ws, acc, query }) => {
     // polling: nothing changed since the last call → tiny answer, no work
     const rev = String(ws.rev || 0);
     if (query.get('rev') === rev) return { same: true, rev };
     const q = (query.get('q') || '').toLowerCase().trim();
     const f = query.get('filter') || 'all';
     let list = ws.contacts.filter((c) => {
+      if (!canSee(ws, acc, c)) return false;
       if (q && ![c.name, c.profile_name, c.wa_id, c.tags, c.notes].join(' ').toLowerCase().includes(q)) return false;
+      if (f === 'mine') return c.assigned_to === acc.id;
       if (f === 'unread') return c.unread > 0;
       if (f === 'human') return c.bot_paused || c.needs_reply;
       if (f === 'hot') return c.stage === 'hot lead';
@@ -37,10 +61,10 @@ module.exports = {
     };
   },
 
-  'GET messages': ({ ws, query }) => {
+  'GET messages': ({ ws, acc, query }) => {
     const rev = String(ws.rev || 0);
     if (query.get('rev') === rev) return { same: true, rev };
-    const c = ws.contact(query.get('contact_id')) || fail('Contact not found', 404);
+    const c = visibleContact(ws, acc, query.get('contact_id'));
     const after = Number(query.get('after') || 0);
     const chat = ws.chat(c.id);
     const msgs = after ? chat.filter((m) => m.id > after) : chat.slice(-300);
@@ -58,7 +82,8 @@ module.exports = {
     };
   },
 
-  'POST send': async ({ ws, body }) => {
+  'POST send': async ({ ws, acc, body }) => {
+    const target = visibleContact(ws, acc, body.contact_id);
     let spec;
     if (body.file) {
       const kind = kindOf(body.file) || 'document';
@@ -73,13 +98,14 @@ module.exports = {
       if (!text) fail('Type a message');
       spec = { type: 'text', text };
     }
-    const m = await messenger.send(ws, Number(body.contact_id), spec, 'agent');
+    const m = await messenger.send(ws, target.id, spec, 'agent', sender(acc));
+    claim(ws, acc, target);
     clearNeeds(ws, body.contact_id);
     return { ok: true, id: m.id };
   },
 
-  'POST send_product': async ({ ws, body }) => {
-    const c = ws.contact(body.contact_id) || fail('Contact not found');
+  'POST send_product': async ({ ws, acc, body }) => {
+    const c = visibleContact(ws, acc, body.contact_id);
     if (!messenger.windowOpen(c)) fail('The 24-hour window is closed. Send a template first.');
     const paused = c.bot_paused;
     c.bot_paused = false;
@@ -94,8 +120,8 @@ module.exports = {
     return { ok: true };
   },
 
-  'POST send_template': async ({ ws, body }) => {
-    let c = body.contact_id ? ws.contact(body.contact_id) : null;
+  'POST send_template': async ({ ws, acc, body }) => {
+    let c = body.contact_id ? visibleContact(ws, acc, body.contact_id) : null;
     if (!c) {
       const phone = String(body.phone || '').replace(/\D+/g, '');
       if (phone.length < 8) fail('Enter the phone number with country code, digits only (country code first)');
@@ -124,13 +150,20 @@ module.exports = {
       c.id,
       { type: 'template', name: body.name, language: body.language || 'en_US', params },
       'agent',
+      sender(acc),
     );
+    claim(ws, acc, c);
     clearNeeds(ws, c.id);
     return { ok: true, id: m.id, contact_id: c.id };
   },
 
-  'POST contact_update': ({ ws, body }) => {
-    const c = ws.contact(body.id) || fail('Contact not found');
+  'POST contact_update': ({ ws, acc, body }) => {
+    const c = visibleContact(ws, acc, body.id);
+    if ('assigned_to' in body) {
+      const to = body.assigned_to ? Number(body.assigned_to) : null;
+      if (to && to !== ws.id && !auth.teamOf(ws.id).some((m) => m.id === to)) fail('Unknown team member');
+      c.assigned_to = to;
+    }
     for (const f of ['name', 'tags', 'notes']) if (f in body) c[f] = String(body[f] ?? '').trim();
     if ('stage' in body && STAGES.includes(body.stage)) c.stage = body.stage;
     if (body.bot_paused === 0 || body.bot_paused === false) c.needs_reply = false;

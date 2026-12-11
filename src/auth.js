@@ -38,9 +38,26 @@ const publicAccount = (a) =>
     name: a.name,
     business: a.business,
     role: a.role,
+    team_role: a.team_role || null, // team members: 'manager' | 'agent'
+    workspace_id: a.workspace_id || null,
     created_at: a.created_at,
     must_change_password: Boolean(a.must_change_password),
   };
+
+// Team members (agents / managers) work inside their business's workspace
+const wsIdOf = (acc) => (acc && acc.workspace_id) || (acc && acc.id);
+const businesses = () => accounts().list.filter((a) => !a.workspace_id);
+const teamOf = (wsId) => accounts().list.filter((a) => a.workspace_id === wsId);
+
+/** Add a team member to a business: same inbox, own login. */
+function createMember(wsId, { username, password, name, team_role }) {
+  const acc = createAccount({ username, password, name }, { byOwner: true, role: 'member' });
+  acc.workspace_id = wsId;
+  acc.team_role = team_role === 'manager' ? 'manager' : 'agent';
+  acc.must_change_password = true;
+  store.save('accounts');
+  return acc;
+}
 
 /** Passwords: at least 8 characters with a letter and a number. */
 function checkPassword(pw) {
@@ -134,10 +151,11 @@ function cookieHeader(token, secure) {
 
 function deleteAccount(id) {
   const A = accounts();
-  A.list = A.list.filter((a) => a.id !== id);
+  const gone = new Set([id, ...A.list.filter((a) => a.workspace_id === id).map((a) => a.id)]); // a business takes its team with it
+  A.list = A.list.filter((a) => !gone.has(a.id));
   store.save('accounts');
   const S = sessions();
-  for (const [t, s] of Object.entries(S)) if (s.id === id) delete S[t];
+  for (const [t, s] of Object.entries(S)) if (gone.has(s.id)) delete S[t];
   store.save('sessions');
 }
 
@@ -176,6 +194,10 @@ function ensureAdmin() {
 }
 
 module.exports = {
+  wsIdOf,
+  businesses,
+  teamOf,
+  createMember,
   accounts,
   config,
   createAccount,

@@ -594,6 +594,12 @@ function handle(ws, contactId, { text = '', button = null, first = false }) {
   return enqueue(`${ws.id}:${contactId}`, async () => {
     const c = ws.contact(contactId);
     if (!c || ws.get('bot_enabled') !== '1') return;
+    // contacts created by another system through the API (e.g. staff from an HRM): their replies go to you
+    if (c.source === 'api' && ws.get('api_bot_reply') !== '1') {
+      c.needs_reply = true;
+      ws.save('contacts');
+      return;
+    }
     await converse(ws, c, text, button, first);
   });
 }

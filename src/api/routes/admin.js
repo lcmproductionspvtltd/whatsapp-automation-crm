@@ -36,7 +36,7 @@ module.exports = {
     if (!isOwner(acc)) fail('Only the owner can see this', 403);
     return {
       allow_signup: auth.config().allow_signup,
-      accounts: auth.accounts().list.map((a) => {
+      accounts: auth.businesses().map((a) => {
         const w = getWs(a.id);
         return {
           ...auth.publicAccount(a),
@@ -65,7 +65,7 @@ module.exports = {
 
   'POST account_password': ({ acc, body }) => {
     if (!isOwner(acc)) fail('Only the owner can do this', 403);
-    const a = auth.accounts().list.find((x) => x.id === Number(body.id)) || fail('Account not found');
+    const a = auth.businesses().find((x) => x.id === Number(body.id)) || fail('Account not found');
     auth.setPassword(a, body.password);
     return { ok: true };
   },

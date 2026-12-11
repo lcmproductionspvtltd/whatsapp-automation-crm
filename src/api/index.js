@@ -14,17 +14,73 @@ const handlers = Object.assign(
   require('./routes/admin'),
   require('./routes/setup'),
   require('./routes/backup'),
+  require('./routes/team'),
+  require('./routes/integrations'),
 );
 
 // Calls that work without being logged in
 const PUBLIC = new Set(['GET me', 'POST login', 'POST signup', 'POST logout']);
 
+// Team members. Agents: chats and contacts. Managers: everything about the bot and products,
+// but not the WhatsApp connection, team, API keys, backups or other businesses.
+const AGENT = new Set([
+  'GET me',
+  'POST logout',
+  'POST password',
+  'GET conversations',
+  'GET messages',
+  'POST send',
+  'POST send_product',
+  'POST send_template',
+  'POST contact_update',
+  'GET export_contacts',
+  'GET stats',
+  'GET products',
+  'GET templates',
+  'GET faq',
+  'POST simulate',
+  'POST upload',
+  'GET team',
+]);
+const MANAGER_DENY = new Set([
+  'POST connect',
+  'POST disconnect',
+  'POST embedded_signup',
+  'POST request_sync',
+  'POST team_create',
+  'POST team_update',
+  'POST team_password',
+  'POST team_delete',
+  'POST team_visibility',
+  'GET api_keys',
+  'POST api_key_create',
+  'POST api_key_delete',
+  'POST api_settings_save',
+  'POST api_webhook_test',
+  'GET backup',
+  'POST restore',
+  'POST contact_delete',
+  'GET accounts',
+  'POST account_create',
+  'POST account_delete',
+  'POST account_password',
+  'POST signup_toggle',
+  'GET platform',
+  'POST platform_save',
+]);
+function allowed(acc, key) {
+  if (!acc || !acc.workspace_id) return true;
+  if (acc.team_role === 'manager') return !MANAGER_DENY.has(key);
+  return AGENT.has(key);
+}
+
 async function handle(ctx) {
   const key = `${ctx.req.method} ${ctx.action}`;
   const fn = handlers[key] || fail('Unknown action', 404);
   ctx.acc = auth.current(ctx.req);
-  ctx.ws = ctx.acc ? getWs(ctx.acc.id) : null;
+  ctx.ws = ctx.acc ? getWs(auth.wsIdOf(ctx.acc)) : null;
   if (!PUBLIC.has(key) && !ctx.acc) fail('Please log in', 401);
+  if (ctx.acc && !allowed(ctx.acc, key)) fail('Your role does not allow this. Ask the business owner.', 403);
   // State-changing calls must come from our own page (basic CSRF protection)
   if (ctx.req.method === 'POST' && ctx.req.headers['x-requested-with'] !== 'wacrm') fail('Bad request', 400);
   try {

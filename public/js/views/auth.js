@@ -15,7 +15,7 @@ function authLayout(formHtml) {
           <h1>Turn WhatsApp chats into <em>sales</em> — on autopilot.</h1>
           <p class="lead">Answer every product question instantly with photos, prices and your own recorded voice notes. Step in yourself whenever you want.</p>
           <div class="features">
-            <div class="feature"><div class="ico">${ic('bot')}</div><div><b>Smart auto-replies</b><span>English, Malayalam, Hinglish and Manglish.</span></div></div>
+            <div class="feature"><div class="ico">${ic('bot')}</div><div><b>Smart auto-replies</b><span>English, Malayalam, Manglish, Hindi and Arabic.</span></div></div>
             <div class="feature"><div class="ico">${ic('mic')}</div><div><b>Voice notes</b><span>Record once; the bot sends it to every interested customer.</span></div></div>
             <div class="feature"><div class="ico">${ic('shield')}</div><div><b>Official WhatsApp API</b><span>Built-in limits keep your business number in good standing.</span></div></div>
           </div>

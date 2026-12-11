@@ -22,7 +22,17 @@ const FILTERS = [
   ['unread', 'Unread', ''],
   ['human', 'Needs you', 'headset'],
   ['hot', 'Hot leads', 'flame'],
+  ['mine', 'Mine', 'user'],
 ];
+let teamList = []; // people a chat can be assigned to
+const loadTeam = () =>
+  api('team')
+    .then((t) => (teamList = t.members))
+    .catch(() => {});
+const memberName = (id) => {
+  const m = teamList.find((x) => x.id === id);
+  return m ? m.name || m.username : '';
+};
 
 views.inbox = () => {
   $('#view').innerHTML = `
@@ -62,6 +72,7 @@ views.inbox = () => {
   );
   $('#newChat').onclick = () => templateModal(null);
   loadConvs();
+  loadTeam();
   api('products')
     .then((r) => {
       products = r.products;
@@ -333,7 +344,14 @@ function bubbleHtml(m) {
   const src =
     m.direction === 'in'
       ? ''
-      : `<div class="src">${{ bot: ic('bot') + 'Bot', agent: ic('headset') + 'You', phone: ic('phone') + 'From phone' }[m.source] || ''}</div>`;
+      : `<div class="src">${
+          {
+            bot: ic('bot') + 'Bot',
+            agent: ic('headset') + (m.agent_id && m.agent_id !== me.id ? esc(m.agent_name || 'Team') : 'You'),
+            phone: ic('phone') + 'From phone',
+            api: ic('code') + 'API' + (m.api_key ? ' · ' + esc(m.api_key) : ''),
+          }[m.source] || ''
+        }</div>`;
   const tick = m.direction === 'out' ? TICK[m.status] || '' : '';
   const err =
     m.status === 'failed'
@@ -449,6 +467,16 @@ function renderPanel(c, target) {
     <form id="contactForm">
       <label class="field"><span>Name</span><input name="name" value="${esc(c.name || '')}" placeholder="${esc(c.profile_name || 'Customer name')}"></label>
       <label class="field"><span>Stage</span><select name="stage">${STAGES.map((s) => `<option ${s === c.stage ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+      ${
+        teamList.length > 1
+          ? `<label class="field"><span>Assigned to</span><select name="assigned_to"><option value="">Nobody yet</option>${teamList
+              .map(
+                (m) =>
+                  `<option value="${m.id}" ${m.id === c.assigned_to ? 'selected' : ''}>${esc(m.name || m.username)}${m.id === me.id ? ' (you)' : ''}</option>`,
+              )
+              .join('')}</select>${hint('Who handles this customer. Agents can filter “Mine”.')}</label>`
+          : ''
+      }
       <label class="field"><span>Tags <em>comma separated</em></span><input name="tags" value="${esc(c.tags || '')}" placeholder="e.g. wholesale, kochi">${hint('Labels to group customers. Separate with commas.')}</label>
       <label class="field"><span>Notes</span><textarea name="notes" rows="4" placeholder="Anything to remember…">${esc(c.notes || '')}</textarea></label>
       <label class="switch"><input type="checkbox" name="bot_paused" ${c.bot_paused ? 'checked' : ''}><span>Pause bot<small>You reply to this customer yourself</small></span></label>
@@ -471,6 +499,7 @@ function renderPanel(c, target) {
         notes: f.get('notes'),
         bot_paused: f.get('bot_paused') ? 1 : 0,
         opted_out: f.get('opted_out') ? 1 : 0,
+        ...(f.has('assigned_to') ? { assigned_to: f.get('assigned_to') || null } : {}),
       },
       'Contact saved',
     );

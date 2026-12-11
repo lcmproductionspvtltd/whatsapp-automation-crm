@@ -10,6 +10,7 @@ const store = require('./src/store');
 const api = require('./src/api');
 const auth = require('./src/auth');
 const webhook = require('./src/whatsapp/webhook');
+const restApi = require('./src/integrations/rest-api');
 const tunnel = require('./src/tunnel');
 const { getWs, initWs, applyEnv } = require('./src/workspace');
 const { mimeOf } = require('./src/util');
@@ -116,7 +117,13 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    // ---- JSON API ----
+    // ---- Public REST API for other software (API keys) ----
+    if (p.startsWith('/api/v1/')) {
+      const raw = req.method === 'POST' ? await readBody(req, 2 * 1024 * 1024) : null;
+      return restApi.handle(req, res, p.slice(8), url.searchParams, raw);
+    }
+
+    // ---- JSON API (dashboard) ----
     if (p.startsWith('/api/')) {
       const action = p.slice(5);
       const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -145,7 +152,7 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(401);
         return res.end('Login required');
       }
-      const file = getWs(acc.id).uploadPath(p.slice(7));
+      const file = getWs(auth.wsIdOf(acc)).uploadPath(p.slice(7));
       const mime = mimeOf(file);
       return sendFile(req, res, file, {
         cache: 'private, max-age=86400',

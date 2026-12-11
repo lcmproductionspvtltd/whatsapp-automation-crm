@@ -397,7 +397,7 @@ function ruleModal(rule) {
           const [icon, label] = ACTIONS[a.type] || ['zap', a.type];
           let f = '';
           if (a.type === 'text' || a.type === 'handoff')
-            f = `<textarea data-k="text" rows="3" placeholder="${a.type === 'handoff' ? 'Message before handing over (optional)' : 'Message text'}">${esc(a.text || '')}</textarea>`;
+            f = `<textarea data-k="text" rows="3" placeholder="${a.type === 'handoff' ? 'Message before handing over (optional)' : 'Message text'}">${esc(a.text || '')}</textarea>${varBar('message')}`;
           if (a.type === 'audio') f = '<div class="mtile" style="padding:8px"><div class="vslot"></div></div>';
           if (['image', 'video', 'document'].includes(a.type)) {
             f = `${a.file ? `<div class="row" style="margin-bottom:8px">${a.type === 'image' ? `<img src="${media(a.file)}" style="height:56px;border-radius:8px">` : ''}<span class="muted small truncate">${esc(a.filename || a.file)}</span></div>` : ''}

@@ -715,6 +715,24 @@
       for (const [k, v] of Object.entries(body)) if (k in DEFAULTS && !String(v).startsWith('••••')) ws.set(k, v);
       return { ok: true };
     },
+    team: () => ({
+      visibility: 'all',
+      members: [
+        { id: 1, username: 'admin', name: 'Admin', team_role: 'owner' },
+        { id: 2, username: 'anjali', name: 'Anjali', team_role: 'agent', workspace_id: 1 },
+      ],
+    }),
+    api_keys: () => ({
+      base_url: 'https://your-crm.onrender.com/api/v1',
+      keys: [{ id: 'demo', name: 'HRM', prefix: 'wcrm_demo…', created_at: ago(4000), last_used_at: ago(30) }],
+      webhook: {
+        url: 'https://hr.example.com/whatsapp/events',
+        secret: 'demo-secret',
+        events: ['message.received', 'message.status'],
+      },
+      events: ['message.received', 'message.status'],
+      bot_reply: false,
+    }),
     catalog_info: () => ({
       connected: true,
       waba: true,

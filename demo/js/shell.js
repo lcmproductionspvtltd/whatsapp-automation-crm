@@ -1,7 +1,7 @@
 /* App frame: navigation menu, router, background refresh. */
 'use strict';
 
-// Menu: [view, icon, label, shown in the phone's bottom bar, owner only]
+// Menu: [view, icon, label, shown in the phone's bottom bar, platform owner only]
 const NAV = [
   ['inbox', 'chat', 'Inbox', true],
   ['contacts', 'users', 'Contacts', true],
@@ -9,17 +9,28 @@ const NAV = [
   ['rules', 'zap', 'Automation', true],
   ['templates', 'template', 'Templates'],
   ['connect', 'plug', 'Connect'],
+  ['integrations', 'code', 'Integrations'],
   ['setup', 'list', 'Setup'],
   ['options', 'settings', 'Settings'],
   ['accounts', 'key', 'Accounts', false, true],
 ];
+// What team members see. Agents: chats. Managers: everything except connection, integrations and accounts.
+const teamRole = () => (me && me.workspace_id ? me.team_role : null);
+const isAgent = () => teamRole() === 'agent';
+function canOpen(view) {
+  if (view === 'accounts') return me.role === 'owner';
+  const r = teamRole();
+  if (r === 'agent') return ['inbox', 'contacts', 'products', 'templates', 'options'].includes(view);
+  if (r === 'manager') return !['connect', 'integrations', 'accounts'].includes(view);
+  return true;
+}
 function renderShell() {
   const owner = me.role === 'owner';
   $('#root').innerHTML = `
     <div class="app" id="app">
       <nav class="nav">
         <div class="logo" title="WhatsApp CRM">${ic('logo', 'lg')}</div>
-        ${NAV.filter((n) => !n[4] || owner)
+        ${NAV.filter((n) => canOpen(n[0]))
           .map(
             ([v, i, t, main]) =>
               `<a class="nav-item ${main ? '' : 'desk'}" data-view="${v}" title="${t}">${ic(i)}<span>${t}</span>${v === 'inbox' ? '<b class="dot hidden" data-dot="human"></b>' : v === 'connect' ? '<b class="dot hidden" data-dot="connect"></b>' : ''}</a>`,
@@ -39,7 +50,7 @@ function renderShell() {
   $('.nav [data-install]').onclick = installApp;
   refreshInstallButtons();
   $('#moreBtn').onclick = () => {
-    const items = NAV.filter((n) => !n[3] && (!n[4] || owner));
+    const items = NAV.filter((n) => !n[3] && canOpen(n[0]));
     const s = modal({
       title: 'More',
       body: `<div class="menu-list" style="padding:4px 0">
@@ -98,7 +109,7 @@ async function boot(startView) {
 const views = {};
 let current = '';
 function go(view) {
-  if (!views[view] || (view === 'accounts' && me.role !== 'owner')) view = 'inbox';
+  if (!views[view] || !canOpen(view)) view = 'inbox';
   if (current !== view) {
     audio.pause();
     if (cleanupView) {

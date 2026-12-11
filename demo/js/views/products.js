@@ -19,7 +19,7 @@ views.products = async () => {
     pageHead(
       'Products',
       'What the bot sends when a customer asks: photo, price, details, your voice note and order buttons.',
-      `<button class="btn primary" id="addP">${ic('plus', 'sm')} Add product</button>`,
+      isAgent() ? '' : `<button class="btn primary" id="addP">${ic('plus', 'sm')} Add product</button>`,
     ),
     `${tabBar(
       [
@@ -43,7 +43,8 @@ views.products = async () => {
     productsTab = id;
     if (id === 'catalog') drawCatalog();
   })(productsTab);
-  $('#addP').onclick = () => productModal({ active: true, answers: [] });
+  if ($('#addP')) $('#addP').onclick = () => productModal({ active: true, answers: [] });
+  if (isAgent()) $('.tabs', root).classList.add('hidden'); // agents: view products only
 
   try {
     products = (await api('products')).products;
@@ -108,12 +109,12 @@ views.products = async () => {
           ${p.description ? `<div class="pdesc">${esc(p.description)}</div>` : ''}
           <div class="media-row">${p.audio_file ? `<span class="pill">${ic('mic')}Voice</span>` : ''}${p.video_file ? `<span class="pill blue">${ic('video')}Video</span>` : ''}${p.document_file ? `<span class="pill amber">${ic('file')}Brochure</span>` : ''}${(p.answers || []).length ? `<span class="pill gray">${ic('chat')}${p.answers.length} answer${p.answers.length > 1 ? 's' : ''}</span>` : ''}</div>
           ${gaps.length ? `<div class="gaps">${ic('info', 'xs')} Add: ${gaps.join(', ')}</div>` : `<div class="gaps ok">${ic('check', 'xs')} Ready</div>`}
-          <div class="acts"><button class="btn sm grow" data-edit="${p.id}">${ic('edit', 'sm')} Edit</button><button class="icon-btn sm" data-del="${p.id}" title="Delete">${ic('trash', 'sm')}</button></div>
+          ${isAgent() ? '' : `<div class="acts"><button class="btn sm grow" data-edit="${p.id}">${ic('edit', 'sm')} Edit</button><button class="icon-btn sm" data-del="${p.id}" title="Delete">${ic('trash', 'sm')}</button></div>`}
         </div></div>`;
         })
         .join('') +
-      `<button class="add-card" id="addP2"><div>${ic('plus', 'xl')}Add a product</div></button>`;
-    $('#addP2').onclick = () => productModal({ active: true, answers: [] });
+      (isAgent() ? '' : `<button class="add-card" id="addP2"><div>${ic('plus', 'xl')}Add a product</div></button>`);
+    if ($('#addP2')) $('#addP2').onclick = () => productModal({ active: true, answers: [] });
     $$('[data-edit]', root).forEach(
       (b) => (b.onclick = () => productModal(products.find((p) => p.id === Number(b.dataset.edit)))),
     );

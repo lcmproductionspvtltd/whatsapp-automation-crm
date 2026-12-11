@@ -61,7 +61,7 @@ views.contacts = async () => {
           ) => `<tr><td><div class="cell-user">${avatar(c, 'sm')}<div class="grow"><b>${esc(displayName(c))}</b> ${c.opted_out ? '<span class="pill red">opted out</span>' : ''}<div class="muted small">+${esc(c.wa_id)}</div></div></div></td>
         <td class="hide-sm">${stagePill(c.stage)}</td><td class="hide-sm muted">${esc(c.tags || '—')}</td><td class="hide-sm muted">${fmtTime(c.last_message_at)}</td>
         <td style="white-space:nowrap;text-align:right"><button class="btn sm" data-open="${c.id}">${ic('chat', 'sm')}<span class="hide-sm">Chat</span></button>
-        <button class="icon-btn sm" data-del="${c.id}" title="Delete">${ic('trash', 'sm')}</button></td></tr>`,
+        ${me.workspace_id ? '' : `<button class="icon-btn sm" data-del="${c.id}" title="Delete">${ic('trash', 'sm')}</button>`}</td></tr>`,
         )
         .join('')}</tbody></table></div>`
       : `<div class="card empty"><div><div class="bubble-ico">${ic('users', 'lg')}</div><p>No contacts ${q || st ? 'match' : 'yet'}.</p></div></div>`;

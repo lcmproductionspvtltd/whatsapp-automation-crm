@@ -6,10 +6,11 @@ const auth = require('../auth');
 const { getWs } = require('../workspace');
 const wa = require('./cloud-api');
 const bot = require('../bot/engine');
+const outbound = require('../integrations/outbound');
 const messenger = require('./messenger');
 const { nowIso } = require('../util');
 
-const allWs = () => auth.accounts().list.map((a) => getWs(a.id));
+const allWs = () => auth.businesses().map((a) => getWs(a.id));
 const wsByPhoneId = (pid) => allWs().find((w) => w.get('phone_number_id') && w.get('phone_number_id') === String(pid));
 
 function verify(query) {
@@ -185,6 +186,16 @@ async function onMessage(ws, m, profile) {
       })
       .catch((e) => console.error('[media]', e.message));
   }
+  outbound.emit(ws, 'message.received', {
+    contact: { id: c.id, phone: c.wa_id, name: c.name || c.profile_name || '' },
+    message: {
+      id: msg.id,
+      type: d.type,
+      text: d.text || d.body || '',
+      wa_message_id: m.id,
+      created_at: msg.created_at,
+    },
+  });
   if (d.type === 'reaction') return; // never auto-reply to reactions
   if (d.type === 'order') {
     // cart sent from the WhatsApp catalog: show what was ordered, mark as hot lead, confirm to the customer
@@ -209,6 +220,17 @@ function onStatus(ws, s) {
     m.error = `${e.code}: ${e.title}${e.error_data && e.error_data.details ? ' – ' + e.error_data.details : ''}`;
   }
   ws.saveChat(ref[0]);
+  outbound.emit(ws, 'message.status', {
+    message: {
+      id: m.id,
+      wa_message_id: s.id,
+      status: m.status,
+      error: m.error || null,
+      reference: m.reference || null,
+      source: m.source,
+    },
+    contact: { id: ref[0], phone: s.recipient_id || null },
+  });
 }
 
 // Coexistence mode: messages you send from the WhatsApp Business app on your phone

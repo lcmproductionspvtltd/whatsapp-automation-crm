@@ -52,7 +52,12 @@ function bindTabs(root, onChange) {
  * A field with a small language switcher. All languages are in the form (hidden ones keep their value);
  * only enabled languages get a tab. values: object with key / key_ml / key_hi …
  */
-function langField(key, label, values, { rows = 3, hintText = '', langs = enabledLangs(), input = false } = {}) {
+function langField(
+  key,
+  label,
+  values,
+  { rows = 3, hintText = '', langs = enabledLangs(), input = false, vars = false } = {},
+) {
   const shown = LANGS.filter((l) => langs.includes(l.code));
   const first = shown[0] ? shown[0].code : 'en';
   return `<div class="field lang-field" data-lf="${key}">
@@ -69,6 +74,7 @@ function langField(key, label, values, { rows = 3, hintText = '', langs = enable
         ? `<input class="${cls}" name="${name}" data-lc="${l.code}" value="${v}" ${langAttrs(l.code)} placeholder="${l.name}">`
         : `<textarea class="${cls}" name="${name}" data-lc="${l.code}" rows="${rows}" ${langAttrs(l.code)} placeholder="${l.name} version">${v}</textarea>`;
     }).join('')}
+    ${vars ? varBar(vars === true ? 'message' : vars) : ''}
     ${hint(hintText)}</div>`;
 }
 /** Make every .lang-field inside root switch boxes, and mark languages that have text. */
@@ -101,6 +107,7 @@ function setLangFieldLangs(root, langs) {
 
 // ---------- time zone ----------
 const POPULAR_TZ = [
+  ['UTC', 'UTC — Coordinated Universal Time'],
   ['Asia/Kolkata', 'India'],
   ['Asia/Dubai', 'United Arab Emirates'],
   ['Asia/Riyadh', 'Saudi Arabia'],
@@ -139,8 +146,11 @@ function tzSelect(name, value) {
   const opt = (tz, label, sel) =>
     `<option value="${esc(tz)}" ${sel ? 'selected' : ''}>${esc(label)} (${tzOffset(tz)})</option>`;
   return `<select name="${name}">
-    <optgroup label="Popular">${POPULAR_TZ.map(([tz, c]) => opt(tz, `${c} — ${tz}`, tz === value)).join('')}</optgroup>
-    <optgroup label="All time zones">${all.map((tz) => opt(tz, tz.replace(/_/g, ' '), tz === value && !inPopular)).join('')}</optgroup>
+    <optgroup label="Popular">${POPULAR_TZ.map(([tz, c]) => opt(tz, tz === 'UTC' ? c : `${c} — ${tz}`, tz === value)).join('')}</optgroup>
+    <optgroup label="All time zones">${all
+      .filter((tz) => tz !== 'UTC')
+      .map((tz) => opt(tz, tz.replace(/_/g, ' '), tz === value && !inPopular))
+      .join('')}</optgroup>
   </select>`;
 }
 
@@ -178,3 +188,55 @@ function pager(el, { total, page, per, onPage, label = 'items' }) {
       }),
   );
 }
+
+// ---------- {{variables}}: tap to insert, with what each one means ----------
+const VARS = {
+  message: [
+    ['{{greeting}}', 'Good morning / afternoon / evening — by your time zone, in the customer’s language'],
+    ['{{name}}', 'Customer’s first name (from WhatsApp, or the name you saved)'],
+    ['{{business}}', 'Your business name (Settings → General)'],
+    ['{{persona}}', 'Your assistant’s name, e.g. Riya'],
+    ['{{phone}}', 'Customer’s WhatsApp number'],
+  ],
+  product: [
+    ['{{name}}', 'Customer’s first name'],
+    ['{{product}}', 'This product’s name'],
+    ['{{price}}', 'This product’s price'],
+    ['{{greeting}}', 'Good morning / afternoon / evening'],
+    ['{{business}}', 'Your business name'],
+  ],
+};
+function varBar(set = 'message') {
+  const list = VARS[set] || VARS.message;
+  return `<div class="vars"><span class="vars-label">${ic('braces', 'xs')} Insert</span>${list
+    .map(([v, t]) => `<button type="button" class="var-chip" data-var="${v}" title="${esc(t)}">${v}</button>`)
+    .join('')}
+    <details class="vars-help"><summary>What do these mean?</summary><dl>${list
+      .map(([v, t]) => `<div><dt><code>${v}</code></dt><dd>${esc(t)}</dd></div>`)
+      .join(
+        '',
+      )}</dl><p class="muted small">Tap one to add it where your cursor is (it's also copied). The customer sees the real value, e.g. “Good morning Rahul! Welcome to Kerala Silks”.</p></details></div>`;
+}
+// One listener for every chip: insert into the visible box of that field, at the cursor
+let lastBox = null;
+document.addEventListener('focusin', (e) => {
+  if (e.target.matches('textarea, input[type=text], input:not([type])')) lastBox = e.target;
+});
+document.addEventListener('click', (e) => {
+  const chip = e.target.closest('.var-chip');
+  if (!chip) return;
+  const scope = chip.closest('.lang-field, .action, .field, .a-body') || document;
+  const boxes = $$('textarea, input[type=text], input:not([type])', scope).filter(
+    (b) => b.offsetParent !== null && !b.readOnly,
+  );
+  const box = boxes.includes(lastBox) ? lastBox : boxes[0];
+  const v = chip.dataset.var;
+  navigator.clipboard?.writeText(v).catch(() => {});
+  if (!box) return toast(`Copied ${v}`);
+  const a = box.selectionStart ?? box.value.length,
+    b = box.selectionEnd ?? box.value.length;
+  box.value = box.value.slice(0, a) + v + box.value.slice(b);
+  box.focus();
+  box.setSelectionRange(a + v.length, a + v.length);
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+});

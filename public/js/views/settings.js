@@ -8,8 +8,16 @@ const SETTINGS_TABS = [
   ['languages', 'globe', 'Languages'],
   ['human', 'sparkle', 'Human touch'],
   ['safety', 'shield', 'Safety'],
+  ['team', 'team', 'Team'],
   ['account', 'lock', 'Account'],
 ];
+// Agents only see their own account; managers everything but the team
+const settingsTabsFor = () =>
+  isAgent()
+    ? SETTINGS_TABS.filter((t) => t[0] === 'account')
+    : teamRole() === 'manager'
+      ? SETTINGS_TABS.filter((t) => t[0] !== 'team')
+      : SETTINGS_TABS;
 
 /** Open Settings on a given tab (used by the guides). */
 function openSettings(tab) {
@@ -20,12 +28,15 @@ function openSettings(tab) {
 
 views.options = async () => {
   $('#view').innerHTML = page('', loading(), true);
-  let r;
-  try {
-    r = await api('settings');
-  } catch (e) {
-    return fail(e);
-  }
+  const tabs = settingsTabsFor();
+  if (!tabs.some((t) => t[0] === settingsTab)) settingsTab = tabs[0][0];
+  let r = { settings: {} };
+  if (!isAgent())
+    try {
+      r = await api('settings');
+    } catch (e) {
+      return fail(e);
+    }
   const s = r.settings;
   const H = SETTING_HINTS;
   let langs = String(s.languages || 'en')
@@ -40,24 +51,37 @@ views.options = async () => {
     `<label class="field"><span>${label}</span><div class="unit-input"><input name="${k}" type="number" min="0" value="${esc(s[k] ?? '')}"><em>${unit}</em></div>${hint(H[k])}</label>`;
   const sw = (k, label) =>
     `<label class="switch"><input type="checkbox" name="${k}" ${s[k] === '1' ? 'checked' : ''}><span>${label}${H[k] ? `<small>${H[k]}</small>` : ''}</span></label>`;
-  const lf = (k, label, rows = 3, input = false) => langField(k, label, s, { rows, input, langs, hintText: H[k] });
+  const lf = (k, label, rows = 3, input = false) =>
+    langField(k, label, s, { rows, input, langs, hintText: H[k], vars: !input });
   const section = (icon, title, sub, body) =>
     `<div class="card"><div class="card-head"><div class="ico">${ic(icon)}</div><div class="grow"><h3>${title}</h3>${sub ? `<p class="muted small">${sub}</p>` : ''}</div></div>${body}</div>`;
 
-  const langCards = LANGS.map(
-    (l) => `<label class="lang-card ${langs.includes(l.code) ? 'on' : ''}">
-      <input type="checkbox" data-lang="${l.code}" ${langs.includes(l.code) ? 'checked' : ''}>
-      <span class="lc-check">${ic('check', 'sm')}</span>
-      <span class="lc-body"><b>${l.native}</b><small>${l.desc}</small>
-      <span class="lc-sample"><bdi ${langAttrs(l.code)}>${l.sample}</bdi></span></span></label>`,
-  ).join('');
+  // Languages: chosen ones as chips (× to remove), others in an "Add a language" dropdown
+  const langPicker = () => `
+    <div class="lang-chips" id="langChips">${langs
+      .map((c) => {
+        const l = LANG[c];
+        return `<span class="lang-chip"><b>${l.native}</b><small>${l.desc}</small><button type="button" data-unlang="${c}" title="Remove ${l.name}" ${langs.length < 2 ? 'disabled' : ''}>${ic('x', 'xs')}</button></span>`;
+      })
+      .join('')}</div>
+    <div class="row wrap" style="gap:10px;margin-top:12px">
+      <select id="addLang" style="width:auto;min-width:240px" ${langs.length === LANGS.length ? 'disabled' : ''}>
+        <option value="">${langs.length === LANGS.length ? 'All languages added' : '＋ Add a language…'}</option>
+        ${LANGS.filter((l) => !langs.includes(l.code))
+          .map(
+            (l) =>
+              `<option value="${l.code}">${l.native}${l.native !== l.name ? ` — ${l.name}` : ''} · e.g. “${l.sample}”</option>`,
+          )
+          .join('')}
+      </select>
+    </div>`;
   const modeCard = (v, title, sub) =>
     `<label class="radio-card"><input type="radio" name="reply_mode" value="${v}" ${(s.reply_language === 'auto' ? 'auto' : 'fixed') === v ? 'checked' : ''}><span><b>${title}</b><small>${sub}</small></span></label>`;
 
   $('#view').innerHTML = page(
     pageHead('Settings', `How your bot talks to customers · signed in as <b>${esc(me.username)}</b>`),
-    `${tabBar(SETTINGS_TABS, settingsTab)}
-    <form id="sForm" novalidate>
+    `${tabBar(tabs, settingsTab)}
+    <form id="sForm" novalidate class="${isAgent() ? 'hidden' : ''}">
       <div data-panel="general"><div class="grid-cards">
         ${section(
           'sliders',
@@ -111,8 +135,9 @@ views.options = async () => {
           'globe',
           'Languages you reply in',
           'Tick every language your customers use. You can pick several.',
-          `<div class="lang-cards">${langCards}</div>
-           <input type="hidden" name="languages" value="${esc(langs.join(','))}">`,
+          `<div id="langPick">${langPicker()}</div>
+           <input type="hidden" name="languages" value="${esc(langs.join(','))}">
+           ${hint('Customers can write in any of these; the bot answers in the same one. English is used for anything you haven’t translated.')}`,
         )}
         ${section(
           'chat',
@@ -165,6 +190,7 @@ views.options = async () => {
       <div class="savebar" id="saveBar"><span class="muted small grow" id="dirty">All changes saved</span><button class="btn primary">${ic('check', 'sm')} Save settings</button></div>
     </form>
 
+    <div data-panel="team"><div id="teamPanel">${loading()}</div></div>
     <div data-panel="account"><div class="grid-cards">
       <form id="pwForm" class="card"><div class="card-head"><div class="ico">${ic('lock')}</div><div class="grow"><h3>Change password</h3><p class="muted small">At least 8 characters, with letters and numbers.</p></div></div>
         <div class="grid2"><label class="field"><span>Current password</span><input name="current" type="password" required autocomplete="current-password"></label>
@@ -175,7 +201,7 @@ views.options = async () => {
         ${hint('Android: Chrome → Install. iPhone/iPad: Safari → Share → Add to Home Screen. Windows/Mac: Chrome or Edge → Install; Safari → File → Add to Dock.')}
         <div class="row" style="margin-top:14px"><button class="btn primary hidden" data-install id="sInstall">${ic('download', 'sm')} Install app</button></div>
       </div>
-      <div class="card"><div class="card-head"><div class="ico">${ic('download')}</div><div class="grow"><h3>Backup &amp; restore</h3><p class="muted small">One file with everything: connection, contacts, chats, products, voice notes, answers, settings.</p></div></div>
+      <div class="card ${me.workspace_id ? 'hidden' : ''}"><div class="card-head"><div class="ico">${ic('download')}</div><div class="grow"><h3>Backup &amp; restore</h3><p class="muted small">One file with everything: connection, contacts, chats, products, voice notes, answers, settings.</p></div></div>
         ${hint("Download a backup after changing products or answers. On a free host without a disk (like Render's free plan) data is wiped when the server restarts — restore this file afterwards.")}
         <div class="row wrap" style="margin-top:14px;gap:10px">
           <a class="btn primary" href="${window.DEMO_API ? '#options' : '/api/backup'}">${ic('download', 'sm')} Download backup</a>
@@ -191,8 +217,24 @@ views.options = async () => {
   bindLangFields(root);
   bindTabs(root, (id) => {
     settingsTab = id;
-    $('#saveBar').classList.toggle('hidden', id === 'account');
+    $('#saveBar').classList.toggle('hidden', id === 'account' || id === 'team');
+    if (id === 'team') drawTeam();
   })(settingsTab);
+  if (isAgent()) {
+    $('#sInstall').onclick = installApp;
+    refreshInstallButtons();
+    $('#pwForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api('password', { body: Object.fromEntries(new FormData(e.target)) });
+        e.target.reset();
+        toast('Password updated');
+      } catch (err) {
+        fail(err);
+      }
+    };
+    return;
+  }
   $$('[data-goto]', root).forEach((a) => (a.onclick = () => go(a.dataset.goto)));
 
   // unsaved-changes hint
@@ -207,20 +249,31 @@ views.options = async () => {
 
   // languages
   const syncLangs = () => {
-    langs = LANGS.map((l) => l.code).filter((c) => $(`[data-lang="${c}"]`, form).checked);
-    if (!langs.length) {
-      $('[data-lang="en"]', form).checked = true;
-      langs = ['en'];
-      toast('Keep at least one language');
-    }
-    $$('.lang-card', form).forEach((c) => c.classList.toggle('on', $('input', c).checked));
     form.languages.value = langs.join(',');
     const sel = $('#defLang');
     $$('option', sel).forEach((o) => (o.disabled = !langs.includes(o.value)));
     if (!langs.includes(sel.value)) sel.value = langs[0];
     setLangFieldLangs(root, langs);
+    $('#langPick').innerHTML = langPicker();
+    bindLangPicker();
+    markDirty();
   };
-  $$('[data-lang]', form).forEach((cb) => (cb.onchange = syncLangs));
+  const bindLangPicker = () => {
+    $('#addLang').onchange = (e) => {
+      if (!e.target.value) return;
+      langs = LANGS.map((l) => l.code).filter((c) => langs.includes(c) || c === e.target.value);
+      syncLangs();
+    };
+    $$('[data-unlang]', form).forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (langs.length < 2) return toast('Keep at least one language');
+          langs = langs.filter((c) => c !== b.dataset.unlang);
+          syncLangs();
+        }),
+    );
+  };
+  bindLangPicker();
   const syncMode = () => {
     const mode = $('[name=reply_mode]:checked', form).value;
     form.reply_language.value = mode === 'auto' ? 'auto' : $('#defLang').value;
@@ -283,6 +336,127 @@ views.options = async () => {
     }
   };
 };
+
+// ---------- Team ----------
+async function drawTeam() {
+  const el = $('#teamPanel');
+  if (!el) return;
+  let t;
+  try {
+    t = await api('team');
+  } catch (e) {
+    el.innerHTML = '';
+    return fail(e);
+  }
+  const ROLE = {
+    owner: ['Owner', 'Everything, including the WhatsApp connection, team and integrations.'],
+    manager: ['Manager', 'Chats, contacts, products, automation, templates and settings.'],
+    agent: ['Agent', 'Chats and contacts only. Can view products and send templates.'],
+  };
+  const members = t.members.filter((m) => m.team_role !== 'owner');
+  el.innerHTML = `<div class="grid-cards">
+    <div class="card"><div class="card-head"><div class="ico">${ic('team')}</div><div class="grow"><h3>Your team</h3><p class="muted small">Everyone shares this WhatsApp number and inbox, each with their own login.</p></div></div>
+      <div class="members">${t.members
+        .map(
+          (
+            m,
+          ) => `<div class="member"><span class="aico">${ic(m.team_role === 'owner' ? 'key' : m.team_role === 'manager' ? 'shield' : 'headset', 'sm')}</span>
+          <div class="grow"><b>${esc(m.name || m.username)}</b><span class="muted small">@${esc(m.username)} · ${ROLE[m.team_role][0]}${m.must_change_password && m.team_role !== 'owner' ? ' · has not logged in yet' : ''}</span></div>
+          ${
+            m.team_role === 'owner'
+              ? '<span class="pill">You</span>'
+              : `<select data-role="${m.id}" aria-label="Role"><option value="agent" ${m.team_role === 'agent' ? 'selected' : ''}>Agent</option><option value="manager" ${m.team_role === 'manager' ? 'selected' : ''}>Manager</option></select>
+                 <button type="button" class="icon-btn sm" data-pw="${m.id}" title="Reset password">${ic('lock', 'sm')}</button>
+                 <button type="button" class="icon-btn sm" data-rm="${m.id}" title="Remove">${ic('trash', 'sm')}</button>`
+          }</div>`,
+        )
+        .join('')}</div>
+      ${members.length ? '' : `<p class="muted small" style="margin-top:10px">No team members yet — add your first agent.</p>`}
+    </div>
+    <form class="card" id="memberForm"><div class="card-head"><div class="ico">${ic('plus')}</div><div class="grow"><h3>Add a team member</h3><p class="muted small">They log in at this same address.</p></div></div>
+      <div class="grid2"><label class="field"><span>Name</span><input name="name" required placeholder="e.g. Anjali"></label>
+        <label class="field"><span>Username</span><input name="username" required placeholder="e.g. anjali" autocomplete="off">${hint('3–32 letters, numbers, dot, dash or underscore.')}</label></div>
+      <div class="grid2"><label class="field"><span>First password</span><input name="password" type="password" required autocomplete="new-password">${hint('At least 8 characters with letters and numbers. They choose their own at first login.')}</label>
+        <label class="field"><span>Role</span><select name="team_role"><option value="agent">Agent — chats only</option><option value="manager">Manager — chats, bot and products</option></select></label></div>
+      <button class="btn primary" style="margin-top:16px">${ic('plus', 'sm')} Add member</button>
+    </form>
+    <div class="card"><div class="card-head"><div class="ico">${ic('eye')}</div><div class="grow"><h3>Which chats agents see</h3><p class="muted small">Managers and you always see every chat.</p></div></div>
+      <div class="radio-cards">
+        <label class="radio-card"><input type="radio" name="vis" value="all" ${t.visibility !== 'assigned' ? 'checked' : ''}><span><b>All chats</b><small>Agents see every chat and pick them up as they come.</small></span></label>
+        <label class="radio-card"><input type="radio" name="vis" value="assigned" ${t.visibility === 'assigned' ? 'checked' : ''}><span><b>Their own and unassigned chats</b><small>Once a chat is assigned, other agents don't see it. Replying to an unassigned chat assigns it to you.</small></span></label>
+      </div></div>
+    <div class="card"><div class="card-head"><div class="ico">${ic('info')}</div><div class="grow"><h3>Roles</h3></div></div>
+      ${Object.values(ROLE)
+        .map(([n, d]) => `<div class="role-line"><b>${n}</b><span class="muted small">${d}</span></div>`)
+        .join('')}</div>
+  </div>`;
+  $('#memberForm').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api('team_create', { body: Object.fromEntries(new FormData(e.target)) });
+      toast('Team member added');
+      drawTeam();
+    } catch (err) {
+      fail(err);
+    }
+  };
+  $$('[data-role]', el).forEach(
+    (sel) =>
+      (sel.onchange = async () => {
+        try {
+          await api('team_update', { body: { id: Number(sel.dataset.role), team_role: sel.value } });
+          toast('Role updated');
+        } catch (e) {
+          fail(e);
+        }
+      }),
+  );
+  $$('[data-pw]', el).forEach(
+    (b) =>
+      (b.onclick = async () => {
+        const pw = await askText('New password', 'They will be asked to choose their own after logging in.', {
+          type: 'password',
+          placeholder: 'At least 8 characters with letters and numbers',
+        });
+        if (!pw) return;
+        try {
+          await api('team_password', { body: { id: Number(b.dataset.pw), password: pw } });
+          toast('Password reset');
+        } catch (e) {
+          fail(e);
+        }
+      }),
+  );
+  $$('[data-rm]', el).forEach(
+    (b) =>
+      (b.onclick = async () => {
+        if (
+          !(await ask('Remove team member?', 'They can no longer log in. Their chats become unassigned.', {
+            ok: 'Remove',
+            danger: true,
+          }))
+        )
+          return;
+        try {
+          await api('team_delete', { body: { id: Number(b.dataset.rm) } });
+          drawTeam();
+        } catch (e) {
+          fail(e);
+        }
+      }),
+  );
+  $$('[name=vis]', el).forEach(
+    (r) =>
+      (r.onchange = async () => {
+        try {
+          await api('team_visibility', { body: { visibility: r.value } });
+          toast('Saved');
+        } catch (e) {
+          fail(e);
+        }
+      }),
+  );
+}
 
 // Help text shown under each setting
 const SETTING_HINTS = {

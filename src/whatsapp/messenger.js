@@ -91,8 +91,20 @@ async function payload(ws, s) {
     }
     case 'template': {
       const t = { name: s.name, language: { code: s.language || 'en_US' } };
+      const comps = [];
+      // templates with a photo or PDF header (e.g. a payslip) take its link
+      if (s.header_image)
+        comps.push({ type: 'header', parameters: [{ type: 'image', image: { link: s.header_image } }] });
+      if (s.header_document)
+        comps.push({
+          type: 'header',
+          parameters: [
+            { type: 'document', document: { link: s.header_document, filename: s.header_filename || 'document.pdf' } },
+          ],
+        });
       if (s.params && s.params.length)
-        t.components = [{ type: 'body', parameters: s.params.map((p) => ({ type: 'text', text: String(p) })) }];
+        comps.push({ type: 'body', parameters: s.params.map((p) => ({ type: 'text', text: String(p) })) });
+      if (comps.length) t.components = comps;
       return { type: 'template', template: t };
     }
   }
@@ -121,7 +133,7 @@ function indexWa(ws, wamid, contactId, msgId) {
  *  - normal messages only within 24h of the customer's last message, otherwise approved templates only
  *  - the bot never messages someone who opted out
  */
-async function send(ws, contactId, spec, source = 'agent') {
+async function send(ws, contactId, spec, source = 'agent', meta = {}) {
   const c = ws.contact(contactId);
   if (!c) throw new Error('Contact not found');
   if (source === 'bot' && c.opted_out && !spec.allowOptedOut) throw new Error('Contact opted out');
@@ -135,6 +147,7 @@ async function send(ws, contactId, spec, source = 'agent') {
     body: preview(spec),
     media_file: spec.file || null,
     status: 'pending',
+    ...meta, // who sent it: agent_id / agent_name, or api_key / reference for the API
   });
   try {
     const p = await payload(ws, spec);

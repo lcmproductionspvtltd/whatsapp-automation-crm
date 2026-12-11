@@ -153,6 +153,7 @@ function answersEditor(el, list, allowed) {
                   `<textarea class="lf-box ${k === 0 ? '' : 'hidden'}" data-k="${langKey('text', l.code)}" data-lc="${l.code}" rows="3" ${langAttrs(l.code)} placeholder="${l.code === 'en' ? 'e.g. ' + (EXAMPLE[a.intent] || '') : l.name + ' reply (optional — English is used if empty)'}">${esc(a[langKey('text', l.code)] || '')}</textarea>`,
               )
               .join('')}
+            ${varBar(allowed.includes('price') ? 'product' : 'message')}
           </div>
           <div class="a-extras">
             <div class="a-extra"><span class="muted small">${ic('mic', 'sm')} Voice note <em>optional</em></span><div class="vslot"></div></div>
