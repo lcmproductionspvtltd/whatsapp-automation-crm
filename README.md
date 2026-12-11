@@ -13,11 +13,12 @@ A self-contained WhatsApp CRM and auto-reply bot for any business, built **only*
 
 ## Quick start
 
-1. Install **Node.js 18+** (LTS) from <https://nodejs.org>.
-2. Start the app:
-   - **Windows:** double-click `start-windows.bat`
-   - **Mac:** double-click `start-mac.command` (the first time: right-click → Open)
+1. **One-click start** (installs Node.js for you if it is missing — no admin rights needed):
+   - **Mac:** double-click `Setup.command` (the first time: right-click → Open → Open)
+   - **Windows:** double-click `Setup-Windows.bat`
    - **Linux / terminal:** `./start-linux.sh` or `node server.js --open --tunnel`
+2. Your browser opens the CRM, and the window shows a public `https://….trycloudflare.com` address. Use that address for the WhatsApp webhook (Setup shows it with a copy button). Keep the window open while the CRM runs.
+   - The free tunnel address changes every time you restart, so you'd have to update the webhook in Meta each time. For a fixed address, host on Render (below).
 3. Log in with the **first login**:
 
    | Username | Password |
