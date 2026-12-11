@@ -14,6 +14,12 @@ const LANGS = [
   },
   { code: 'hi', name: 'Hindi', native: 'हिन्दी', desc: 'Hindi · also Hinglish', sample: 'साड़ी कितने की है?' },
   { code: 'ar', name: 'Arabic', native: 'العربية', desc: 'Arabic', sample: 'بكم سعر الساري؟', rtl: true },
+  { code: 'ta', name: 'Tamil', native: 'தமிழ்', desc: 'Tamil', sample: 'சேலை விலை என்ன?' },
+  { code: 'te', name: 'Telugu', native: 'తెలుగు', desc: 'Telugu', sample: 'చీర ధర ఎంత?' },
+  { code: 'kn', name: 'Kannada', native: 'ಕನ್ನಡ', desc: 'Kannada', sample: 'ಸೀರೆ ಬೆಲೆ ಎಷ್ಟು?' },
+  { code: 'bn', name: 'Bengali', native: 'বাংলা', desc: 'Bengali', sample: 'শাড়ির দাম কত?' },
+  { code: 'gu', name: 'Gujarati', native: 'ગુજરાતી', desc: 'Gujarati', sample: 'સાડીની કિંમત કેટલી?' },
+  { code: 'pa', name: 'Punjabi', native: 'ਪੰਜਾਬੀ', desc: 'Punjabi', sample: 'ਸਾੜੀ ਦੀ ਕੀਮਤ ਕਿੰਨੀ?' },
 ];
 const LANG = Object.fromEntries(LANGS.map((l) => [l.code, l]));
 const enabledLangs = () => (meInfo.languages && meInfo.languages.length ? meInfo.languages : ['en']);
@@ -52,6 +58,22 @@ function bindTabs(root, onChange) {
  * A field with a small language switcher. All languages are in the form (hidden ones keep their value);
  * only enabled languages get a tab. values: object with key / key_ml / key_hi …
  */
+/** Language dropdown: your languages (✓ = has text), then "＋ Add a language…". */
+function langSelect(shown, filled = () => false, current) {
+  return `<select class="lf-select" aria-label="Language">${shown
+    .map(
+      (l) =>
+        `<option value="${l.code}" ${l.code === current ? 'selected' : ''}>${l.native}${l.native !== l.name ? ` · ${l.name}` : ''}${filled(l.code) ? '  ✓' : ''}</option>`,
+    )
+    .join(
+      '',
+    )}${LANGS.some((l) => !enabledLangs().includes(l.code)) ? '<option disabled>──────────</option><option value="__add">＋ Add a language…</option>' : ''}</select>`;
+}
+
+/**
+ * A field with a language dropdown. Every language has its box in the form (hidden ones keep their
+ * value); the dropdown lists the languages you reply in. values: object with key / key_ml / key_hi …
+ */
 function langField(
   key,
   label,
@@ -61,11 +83,7 @@ function langField(
   const shown = LANGS.filter((l) => langs.includes(l.code));
   const first = shown[0] ? shown[0].code : 'en';
   return `<div class="field lang-field" data-lf="${key}">
-    <div class="lf-head"><span>${label}</span>
-      <div class="lf-tabs ${shown.length < 2 ? 'hidden' : ''}">${LANGS.map(
-        (l) =>
-          `<button type="button" class="lf-tab ${l.code === first ? 'on' : ''} ${langs.includes(l.code) ? '' : 'hidden'}" data-lc="${l.code}" title="${l.name}">${l.native}<i class="${values[langKey(key, l.code)] ? 'full' : ''}"></i></button>`,
-      ).join('')}</div></div>
+    <div class="lf-head"><span>${label}</span>${langSelect(shown, (c) => Boolean(values[langKey(key, c)]), first)}</div>
     ${LANGS.map((l) => {
       const name = langKey(key, l.code);
       const v = esc(values[name] ?? '');
@@ -77,32 +95,87 @@ function langField(
     ${vars ? varBar(vars === true ? 'message' : vars) : ''}
     ${hint(hintText)}</div>`;
 }
-/** Make every .lang-field inside root switch boxes, and mark languages that have text. */
+
+/** Turn a language on for the whole business (from any field's "＋ Add a language…"). */
+async function addLanguage(code) {
+  const langs = [...new Set([...enabledLangs(), code])];
+  await api('settings_save', {
+    body: {
+      languages: LANGS.map((l) => l.code)
+        .filter((c) => langs.includes(c))
+        .join(','),
+    },
+  });
+  meInfo.languages = LANGS.map((l) => l.code).filter((c) => langs.includes(c));
+  toast(`${LANG[code].native} added — the bot now also replies in ${LANG[code].name}`);
+  document.dispatchEvent(new CustomEvent('langs-changed', { detail: meInfo.languages }));
+}
+function addLanguagePicker(sel, onCancel) {
+  const others = LANGS.filter((l) => !enabledLangs().includes(l.code));
+  const pick = document.createElement('select');
+  pick.className = 'lf-select add';
+  pick.innerHTML = `<option value="">Choose a language to add…</option>${others
+    .map(
+      (l) =>
+        `<option value="${l.code}">${l.native}${l.native !== l.name ? ` · ${l.name}` : ''} — e.g. ${l.sample}</option>`,
+    )
+    .join('')}<option value="__cancel">Cancel</option>`;
+  sel.replaceWith(pick);
+  pick.focus();
+  pick.onchange = async () => {
+    if (pick.value === '__cancel' || !pick.value) {
+      pick.replaceWith(sel);
+      return onCancel && onCancel();
+    }
+    try {
+      await addLanguage(pick.value);
+    } catch (e) {
+      fail(e);
+      pick.replaceWith(sel);
+    }
+  };
+}
+
+/** Wire every .lang-field inside root: the dropdown shows that language's box. */
 function bindLangFields(root) {
   $$('.lang-field', root).forEach((f) => {
-    $$('.lf-tab', f).forEach(
-      (t) =>
-        (t.onclick = () => {
-          $$('.lf-tab', f).forEach((x) => x.classList.toggle('on', x === t));
-          $$('.lf-box', f).forEach((b) => b.classList.toggle('hidden', b.dataset.lc !== t.dataset.lc));
-          const box = $(`.lf-box[data-lc="${t.dataset.lc}"]`, f);
-          box && box.focus();
-        }),
-    );
+    const sel = $('.lf-select', f);
+    if (!sel) return;
+    let current = sel.value;
+    sel.onchange = () => {
+      if (sel.value === '__add') {
+        sel.value = current;
+        return addLanguagePicker(sel);
+      }
+      current = sel.value;
+      $$('.lf-box', f).forEach((b) => b.classList.toggle('hidden', b.dataset.lc !== current));
+      const box = $(`.lf-box[data-lc="${current}"]`, f);
+      box && box.focus();
+    };
     $$('.lf-box', f).forEach(
       (b) =>
-        (b.oninput = () => $(`.lf-tab[data-lc="${b.dataset.lc}"] i`, f).classList.toggle('full', !!b.value.trim())),
+        (b.oninput = () => {
+          const o = $(`option[value="${b.dataset.lc}"]`, sel);
+          if (o) o.textContent = o.textContent.replace(/\s+✓$/, '') + (b.value.trim() ? '  ✓' : '');
+        }),
     );
   });
 }
-/** Show only these languages in every .lang-field inside root (after the language choice changes). */
+
+/** Show these languages in every .lang-field inside root (after the language choice changes). */
 function setLangFieldLangs(root, langs) {
   $$('.lang-field', root).forEach((f) => {
-    $$('.lf-tab', f).forEach((t) => t.classList.toggle('hidden', !langs.includes(t.dataset.lc)));
-    $('.lf-tabs', f).classList.toggle('hidden', langs.length < 2);
-    const cur = $('.lf-tab.on', f);
-    if (!cur || !langs.includes(cur.dataset.lc)) $(`.lf-tab[data-lc="${langs[0]}"]`, f)?.click();
+    const sel = $('.lf-select', f);
+    if (!sel || !$$('.lf-box[name]', f).length) return; // answers redraw themselves
+    const cur = langs.includes(sel.value) ? sel.value : langs[0];
+    const shown = LANGS.filter((l) => langs.includes(l.code));
+    const filled = (c) => Boolean(($(`.lf-box[data-lc="${c}"]`, f) || {}).value);
+    const tmp = document.createElement('div');
+    tmp.innerHTML = langSelect(shown, filled, cur);
+    sel.replaceWith(tmp.firstElementChild);
+    $$('.lf-box', f).forEach((b) => b.classList.toggle('hidden', b.dataset.lc !== cur));
   });
+  bindLangFields(root);
 }
 
 // ---------- time zone ----------

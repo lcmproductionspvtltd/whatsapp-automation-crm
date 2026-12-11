@@ -244,7 +244,7 @@ const PHASES = {
   4: ['Teach the bot', 'bot', 'Bot'],
   5: ['Optional: keep the WhatsApp Business app (coexistence)', 'phone', 'Extras'],
 };
-let setupPhase = null; // phase shown in Setup (null = the one with the next step)
+let setupPhase = Number(recall('setup', 0)) || null; // phase shown in Setup (null = the one with the next step)
 
 views.setup = async () => {
   $('#view').innerHTML = page('', loading(), true);
@@ -323,6 +323,7 @@ views.setup = async () => {
     (b) =>
       (b.onclick = () => {
         setupPhase = Number(b.dataset.phase);
+        remember('setup', setupPhase);
         views.setup();
       }),
   );

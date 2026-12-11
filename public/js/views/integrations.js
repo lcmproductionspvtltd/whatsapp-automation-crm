@@ -1,7 +1,7 @@
 /* Integrations: let other software (HRM, ERP, shop, CRM…) send WhatsApp messages through this CRM. */
 'use strict';
 
-let integrationsTab = 'keys';
+let integrationsTab = recall('integrations', 'keys');
 
 views.integrations = async () => {
   $('#view').innerHTML = page('', loading());
@@ -210,7 +210,7 @@ views.integrations = async () => {
   );
 
   const root = $('#view');
-  bindTabs(root, (id) => (integrationsTab = id))(integrationsTab);
+  bindTabs(root, (id) => remember('integrations', (integrationsTab = id)))(integrationsTab);
   $$('.code-copy', root).forEach(
     (b) =>
       (b.onclick = () => {

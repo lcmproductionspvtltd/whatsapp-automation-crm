@@ -10,7 +10,7 @@ function authLayout(formHtml) {
   return `
     <div class="auth">
       <section class="auth-hero">
-        <div class="brand-row"><div class="logo">${ic('logo', 'lg')}</div>WhatsApp CRM</div>
+        <div class="brand-row"><div class="logo"><img src="icons/logo.png" alt=""></div>WhatsApp CRM</div>
         <div>
           <h1>Turn WhatsApp chats into <em>sales</em> — on autopilot.</h1>
           <p class="lead">Answer every product question instantly with photos, prices and your own recorded voice notes. Step in yourself whenever you want.</p>

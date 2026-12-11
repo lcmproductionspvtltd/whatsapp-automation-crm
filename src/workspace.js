@@ -64,6 +64,15 @@ const DEFAULTS = {
   api_webhook_secret: '',
   api_webhook_events: 'message.received,message.status',
   api_bot_reply: '0', // 1 = the bot also chats with contacts created through the API
+  // Optional AI brain (the built-in brain always works offline)
+  ai_mode: 'off', // off | assist = only when the built-in brain doesn't know | smart = AI answers free-form questions
+  ai_provider: 'anthropic', // anthropic | openai (OpenAI-compatible: OpenAI, Gemini, Groq, OpenRouter) | ollama (your own computer)
+  ai_base_url: '',
+  ai_model: '',
+  ai_api_key: '',
+  ai_instructions: '',
+  ai_daily_limit: '500',
+  ai_usage: '',
   send_delay_ms: '900',
   mark_as_read: '1',
 };
@@ -71,7 +80,7 @@ const DEFAULTS = {
 for (const [key, byLang] of Object.entries(TEXT_DEFAULTS))
   for (const [lang, text] of Object.entries(byLang))
     if (!(`${key}_${lang}` in DEFAULTS)) DEFAULTS[`${key}_${lang}`] = text;
-const SECRET_KEYS = ['access_token', 'app_secret'];
+const SECRET_KEYS = ['access_token', 'app_secret', 'ai_api_key'];
 
 class Workspace {
   constructor(id) {

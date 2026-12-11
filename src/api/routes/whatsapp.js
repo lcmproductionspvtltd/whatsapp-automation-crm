@@ -16,7 +16,15 @@ module.exports = {
   }),
 
   'POST settings_save': ({ ws, acc, body }) => {
-    const CONNECTION = ['phone_number_id', 'waba_id', 'access_token', 'app_secret', 'coexistence', 'graph_version'];
+    const CONNECTION = [
+      'phone_number_id',
+      'waba_id',
+      'access_token',
+      'app_secret',
+      'coexistence',
+      'graph_version',
+      'ai_api_key',
+    ];
     for (const [k, v] of Object.entries(body)) {
       if (!(k in DEFAULTS) || k === 'verify_token') continue;
       if (acc.workspace_id && CONNECTION.includes(k)) continue; // team members can't change the connection

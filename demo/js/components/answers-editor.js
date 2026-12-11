@@ -141,12 +141,7 @@ function answersEditor(el, list, allowed) {
           <label class="field" style="margin-top:0"><span>Topic</span><select data-k="intent">${allowed.map((k) => `<option value="${k}" ${k === a.intent ? 'selected' : ''}>${intentLabel(k)}</option>`).join('')}</select></label>
           ${words}
           <div class="lang-field">
-            <div class="lf-head"><span>Bot replies</span><div class="lf-tabs ${shown.length < 2 ? 'hidden' : ''}">${shown
-              .map(
-                (l, k) =>
-                  `<button type="button" class="lf-tab ${k === 0 ? 'on' : ''}" data-lc="${l.code}" title="${l.name}">${l.native}<i class="${a[langKey('text', l.code)] ? 'full' : ''}"></i></button>`,
-              )
-              .join('')}</div></div>
+            <div class="lf-head"><span>Bot replies</span>${langSelect(shown, (c) => Boolean(a[langKey('text', c)]), shown[0] && shown[0].code)}</div>
             ${shown
               .map(
                 (l, k) =>
@@ -260,7 +255,16 @@ function answersEditor(el, list, allowed) {
     if (px) px.onclick = addPicker;
   };
   draw();
-  return { stop: () => ctls.forEach((c) => c.stop()), add: addPicker };
+  // a language was added from any dropdown: show its box in every answer
+  const onLangs = () => (el.isConnected ? draw() : document.removeEventListener('langs-changed', onLangs));
+  document.addEventListener('langs-changed', onLangs);
+  return {
+    stop: () => {
+      ctls.forEach((c) => c.stop());
+      document.removeEventListener('langs-changed', onLangs);
+    },
+    add: addPicker,
+  };
 }
 
 /** Does an answer have anything to send? */

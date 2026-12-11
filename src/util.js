@@ -10,6 +10,7 @@ const MIME = {
   '.m4a': 'audio/mp4',
   '.aac': 'audio/aac',
   '.ogg': 'audio/ogg',
+  '.webm': 'audio/webm',
   '.opus': 'audio/ogg',
   '.amr': 'audio/amr',
   '.mp4': 'video/mp4',

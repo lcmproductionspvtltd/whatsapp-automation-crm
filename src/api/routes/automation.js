@@ -8,6 +8,7 @@ const { fail, cleanAnswers } = require('../http');
 // One pretend customer per account for "Test your bot" (kept in memory only)
 const sims = new Map();
 module.exports = {
+  'POST ai_test': async ({ ws }) => ({ ok: true, reply: await require('../../bot/ai').test(ws) }),
   'GET faq': ({ ws }) => ({
     faq: ws.faq,
     intents: Object.fromEntries(

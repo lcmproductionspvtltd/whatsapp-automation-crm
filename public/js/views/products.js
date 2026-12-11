@@ -1,7 +1,7 @@
 /* Products (with media, answers and voice notes) and the WhatsApp catalog. */
 'use strict';
 
-let productsTab = 'list';
+let productsTab = recall('products', 'list');
 let productFilter = 'all';
 
 /** What a product still needs to sound great, e.g. ['Photo', 'Voice note']. */
@@ -40,7 +40,7 @@ views.products = async () => {
   );
   const root = $('#view');
   bindTabs(root, (id) => {
-    productsTab = id;
+    remember('products', (productsTab = id));
     if (id === 'catalog') drawCatalog();
   })(productsTab);
   if ($('#addP')) $('#addP').onclick = () => productModal({ active: true, answers: [] });

@@ -29,7 +29,7 @@ function renderShell() {
   $('#root').innerHTML = `
     <div class="app" id="app">
       <nav class="nav">
-        <div class="logo" title="WhatsApp CRM">${ic('logo', 'lg')}</div>
+        <div class="logo" title="WhatsApp CRM"><img src="icons/logo.png" alt="WhatsApp CRM"></div>
         ${NAV.filter((n) => canOpen(n[0]))
           .map(
             ([v, i, t, main]) =>

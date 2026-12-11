@@ -79,6 +79,9 @@ function cleanAnswers(list) {
       text_mg: String(a.text_mg || '').trim(),
       text_hi: String(a.text_hi || '').trim(),
       text_ar: String(a.text_ar || '').trim(),
+      ...Object.fromEntries(
+        ['ta', 'te', 'kn', 'bn', 'gu', 'pa'].map((l) => [`text_${l}`, String(a[`text_${l}`] || '').trim()]),
+      ),
       voice: a.voice ? path.basename(String(a.voice)) : null,
       image: a.image ? path.basename(String(a.image)) : null,
       file: a.file ? path.basename(String(a.file)) : null,

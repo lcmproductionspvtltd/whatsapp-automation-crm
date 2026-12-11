@@ -23,7 +23,7 @@ const ACTIONS = {
   stage: ['trend', 'Set stage'],
 };
 
-let automationTab = 'guide';
+let automationTab = recall('automation', 'guide');
 const AUTOMATION_TABS = [
   ['guide', 'flag', 'Guide'],
   ['answers', 'chat', 'Answers'],
@@ -61,7 +61,7 @@ views.rules = async () => {
      <div data-panel="flow">${flowHtml()}</div>`,
   );
   const root = $('#view');
-  const showTab = bindTabs(root, (id) => (automationTab = id));
+  const showTab = bindTabs(root, (id) => remember('automation', (automationTab = id)));
   showTab(automationTab);
   $$('[data-goto]', root).forEach((a) => (a.onclick = () => go(a.dataset.goto)));
   $('#testBot').onclick = botTester;

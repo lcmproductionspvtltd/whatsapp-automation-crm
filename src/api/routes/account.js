@@ -42,8 +42,10 @@ module.exports = {
     return { ok: true };
   },
 
-  'POST password': ({ acc, body }) => {
+  'POST password': ({ acc, body, res, secure }) => {
     auth.changePassword(acc, body.current, body.password);
+    // other devices are signed out; this one gets a fresh login
+    res.setHeader('Set-Cookie', auth.cookieHeader(auth.startSession(acc.id), secure));
     return { ok: true };
   },
 };

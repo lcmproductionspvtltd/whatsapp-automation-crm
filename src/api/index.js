@@ -57,6 +57,7 @@ const MANAGER_DENY = new Set([
   'POST api_key_delete',
   'POST api_settings_save',
   'POST api_webhook_test',
+  'POST ai_test',
   'GET backup',
   'POST restore',
   'POST contact_delete',

@@ -16,7 +16,16 @@ const wfmt = (t) =>
     .replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,!?:\-])/g, '$1<i>$2</i>')
     .replace(/(^|[\s(])~([^~\n]+)~(?=$|[\s).,!?:\-])/g, '$1<s>$2</s>');
 const ic = (name, cls = '') => `<svg class="i ${cls}"><use href="#i-${name}"/></svg>`;
-const media = (f) => (window.DEMO_MEDIA ? window.DEMO_MEDIA(f) : '/media/' + encodeURIComponent(f));
+// iPhone / iPad (every browser there is Safari inside) and Safari on Mac can't reliably play WhatsApp's
+// Ogg voice notes — the server hands them the same audio as WebM instead
+const SAFARI_AUDIO =
+  /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
+  /^((?!chrome|chromium|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
+const media = (f) =>
+  window.DEMO_MEDIA
+    ? window.DEMO_MEDIA(f)
+    : '/media/' + encodeURIComponent(f) + (SAFARI_AUDIO && /\.(ogg|opus)$/i.test(f) ? '?as=webm' : '');
 const STAGES = ['new', 'interested', 'hot lead', 'customer', 'lost'];
 const isPhone = () => matchMedia('(max-width: 900px)').matches;
 
@@ -69,4 +78,21 @@ function fmtDay(iso) {
 const mmss = (s) => {
   s = Math.max(0, Math.floor(s || 0));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+// Remember small UI choices (open tab, open chat) for this browser tab, so a refresh comes back to the same place
+const recall = (k, d) => {
+  try {
+    return sessionStorage.getItem('ui:' + k) ?? d;
+  } catch {
+    return d;
+  }
+};
+const remember = (k, v) => {
+  try {
+    if (v == null) sessionStorage.removeItem('ui:' + k);
+    else sessionStorage.setItem('ui:' + k, v);
+  } catch {
+    /* private mode */
+  }
 };

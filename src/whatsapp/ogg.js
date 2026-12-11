@@ -247,5 +247,124 @@ function webmToOgg(input) {
 }
 
 const isWebm = (buf) => buf.length > 4 && buf.readUInt32BE(0) === ID.EBML;
+const isOgg = (buf) => buf.length > 4 && buf.toString('ascii', 0, 4) === 'OggS';
 
-module.exports = { webmToOgg, isWebm };
+// ---------- Ogg/Opus -> WebM/Opus (for iPhone / Safari playback of WhatsApp voice notes) ----------
+// Safari plays WebM/Opus (iOS 17.4+) but not reliably Ogg/Opus. Same audio, different box.
+function oggPackets(buf) {
+  const packets = [];
+  let pos = 0,
+    cur = [];
+  while (pos + 27 <= buf.length && buf.toString('ascii', pos, pos + 4) === 'OggS') {
+    const nseg = buf[pos + 26];
+    const table = buf.subarray(pos + 27, pos + 27 + nseg);
+    let data = pos + 27 + nseg;
+    for (const len of table) {
+      cur.push(buf.subarray(data, data + len));
+      data += len;
+      if (len < 255) {
+        packets.push(Buffer.concat(cur));
+        cur = [];
+      }
+    }
+    pos = data;
+  }
+  return packets;
+}
+
+// EBML writing helpers
+function vintSize(n) {
+  for (let len = 1; len <= 8; len++)
+    if (n < 2 ** (7 * len) - 1) {
+      const b = Buffer.alloc(len);
+      let v = n;
+      for (let i = len - 1; i >= 0; i--) {
+        b[i] = v & 0xff;
+        v = Math.floor(v / 256);
+      }
+      b[0] |= 0x80 >> (len - 1);
+      return b;
+    }
+  throw new Error('EBML size too large');
+}
+function idBytes(id) {
+  const out = [];
+  while (id > 0) {
+    out.unshift(id & 0xff);
+    id = Math.floor(id / 256);
+  }
+  return Buffer.from(out);
+}
+const el = (id, data) => Buffer.concat([idBytes(id), vintSize(data.length), data]);
+const master = (id, children) => el(id, Buffer.concat(children));
+function uint(id, n) {
+  const out = [];
+  do {
+    out.unshift(n & 0xff);
+    n = Math.floor(n / 256);
+  } while (n > 0);
+  return el(id, Buffer.from(out));
+}
+function float(id, n) {
+  const b = Buffer.alloc(8);
+  b.writeDoubleBE(n);
+  return el(id, b);
+}
+const str = (id, s) => el(id, Buffer.from(s, 'utf8'));
+
+function oggToWebm(input) {
+  const packets = oggPackets(Buffer.from(input));
+  const head = packets[0];
+  if (!head || head.toString('ascii', 0, 8) !== 'OpusHead') throw new Error('Not an Ogg/Opus file');
+  const channels = head[9] || 1;
+  const frames = packets.slice(2); // after OpusHead and OpusTags
+  const clusters = [];
+  let ms = 0,
+    clusterStart = 0,
+    blocks = [];
+  const flush = () => {
+    if (blocks.length) clusters.push(master(0x1f43b675, [uint(0xe7, Math.round(clusterStart)), ...blocks]));
+    blocks = [];
+  };
+  for (const f of frames) {
+    if (ms - clusterStart >= 5000 || !blocks.length) {
+      flush();
+      clusterStart = ms;
+    }
+    const rel = Math.round(ms - clusterStart);
+    const hdr = Buffer.from([0x81, (rel >> 8) & 0xff, rel & 0xff, 0x80]); // track 1, timecode, keyframe
+    blocks.push(el(0xa3, Buffer.concat([hdr, f])));
+    ms += opusSamples(f) / 48;
+  }
+  flush();
+  const ebml = master(0x1a45dfa3, [
+    uint(0x4286, 1),
+    uint(0x42f7, 1),
+    uint(0x42f2, 4),
+    uint(0x42f3, 8),
+    str(0x4282, 'webm'),
+    uint(0x4287, 4),
+    uint(0x4285, 2),
+  ]);
+  const info = master(0x1549a966, [
+    uint(0x2ad7b1, 1000000),
+    str(0x4d80, 'WhatsApp CRM'),
+    str(0x5741, 'WhatsApp CRM'),
+    float(0x4489, ms),
+  ]);
+  const tracks = master(0x1654ae6b, [
+    master(0xae, [
+      uint(0xd7, 1),
+      uint(0x73c5, 1),
+      uint(0x83, 2),
+      str(0x86, 'A_OPUS'),
+      el(0x63a2, head),
+      uint(0x56aa, 6500000),
+      uint(0x56bb, 80000000),
+      master(0xe1, [float(0xb5, 48000), uint(0x9f, channels)]),
+    ]),
+  ]);
+  return Buffer.concat([ebml, master(0x18538067, [info, tracks, ...clusters])]);
+}
+
+module.exports = { webmToOgg, oggToWebm, isWebm, isOgg };

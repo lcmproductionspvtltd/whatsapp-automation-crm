@@ -78,6 +78,7 @@ views.inbox = () => {
       products = r.products;
     })
     .catch(() => {});
+  if (!chat.id && !isPhone()) chat.id = Number(recall('chat', 0)) || null; // after a refresh, the same chat
   if (chat.id) openChat(chat.id);
   cleanupView = () => stopRecording(true);
 };
@@ -153,6 +154,7 @@ async function loadConvs(silent) {
 async function openChat(id) {
   stopRecording(true);
   Object.assign(chat, { id, lastId: 0, file: null, lastDay: '', contact: null, msgRev: null });
+  remember('chat', id);
   $$('.conv').forEach((el) => el.classList.toggle('active', Number(el.dataset.id) === id));
   const inbox = $('#inbox');
   inbox.classList.toggle('no-panel', !panelOpen());
@@ -418,6 +420,7 @@ function renderChatHead(c) {
     $('#inbox').classList.remove('chat-open');
     $('#app').classList.remove('in-chat');
     chat.id = null;
+    remember('chat', null);
     loadConvs(true);
   };
   $('#botToggle').onclick = () =>

@@ -5,6 +5,7 @@ const messenger = require('../whatsapp/messenger');
 const wa = require('../whatsapp/cloud-api');
 const nlu = require('./nlu');
 const languages = require('./languages');
+const ai = require('./ai');
 const { sleep, nowIso } = require('../util');
 
 const queues = new Map(); // one customer at a time, so replies never get mixed up
@@ -37,7 +38,18 @@ function greetingWord(ws) {
   }
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
-const LOCAL_GREETING = { ml: 'നമസ്കാരം', mg: 'Namaskaram', hi: 'नमस्ते', ar: 'مرحباً' };
+const LOCAL_GREETING = {
+  ml: 'നമസ്കാരം',
+  mg: 'Namaskaram',
+  hi: 'नमस्ते',
+  ar: 'مرحباً',
+  ta: 'வணக்கம்',
+  te: 'నమస్కారం',
+  kn: 'ನಮಸ್ಕಾರ',
+  bn: 'নমস্কার',
+  gu: 'નમસ્તે',
+  pa: 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ',
+};
 function greetingFor(ws, c) {
   return (c && LOCAL_GREETING[c._lang]) || greetingWord(ws);
 }
@@ -367,6 +379,19 @@ function ruleMatches(r, a, raw, btn, first) {
   return false;
 }
 
+// ---------- optional AI brain ----------
+/** Let the AI answer (text + product cards / order / flag for you). Returns true if it replied. */
+async function aiAnswer(ws, c, raw, product) {
+  const r = await ai.reply(ws, c, raw, { product });
+  if (!r || (!r.text && !r.products.length)) return false;
+  if (r.text) await say(ws, c, { type: 'text', text: r.text });
+  for (const id of r.products) await sendProduct(ws, c, id, { intro: false });
+  if (r.order) await order(ws, c, r.order);
+  else if (r.handoff) needsYou(ws, c);
+  return true;
+}
+const aiMode = (ws) => (ai.enabled(ws) ? ws.get('ai_mode') : 'off');
+
 // ---------- the conversation ----------
 async function converse(ws, c, raw, button, first) {
   const a = nlu.analyse(raw);
@@ -430,6 +455,17 @@ async function converse(ws, c, raw, button, first) {
   const mentioned = found[0] || null;
   const ctx = contextProduct(ws, c);
   const product = mentioned || ctx || (active.length === 1 ? active[0] : null);
+
+  // AI brain, "smart" mode: free-form questions go to the AI (first-ever message still gets the welcome)
+  if (
+    aiMode(ws) === 'smart' &&
+    a.text &&
+    !button &&
+    !(first && ws.get('welcome_enabled') === '1') &&
+    !exactIn('menu_keywords')
+  ) {
+    if (await aiAnswer(ws, c, raw, contextProduct(ws, c))) return;
+  }
 
   // 6. Custom questions you added to a product or to your business answers (most specific first)
   if (product) {
@@ -547,6 +583,7 @@ async function converse(ws, c, raw, button, first) {
       }
     }
     if (!sent) {
+      if (aiMode(ws) === 'assist' && (await aiAnswer(ws, c, raw))) return;
       needsYou(ws, c);
       await say(ws, c, { type: 'text', text: V(c, 'check_later_general') });
     }
@@ -572,6 +609,7 @@ async function converse(ws, c, raw, button, first) {
   }
 
   // 13. Didn't understand: reply kindly (with cooldown so we never spam) and flag the chat for you
+  if (a.text && aiMode(ws) !== 'off' && (await aiAnswer(ws, c, raw, contextProduct(ws, c)))) return;
   if (a.text && ws.get('fallback_enabled') === '1') {
     needsYou(ws, c);
     const cool = Number(ws.get('fallback_cooldown_min') || 10) * 60000;
@@ -631,9 +669,15 @@ async function simulate(ws, c, { text = '', button = null }) {
   const first = !c.sim_started;
   c.sim_started = true;
   if (ws.get('bot_enabled') !== '1') return [{ type: 'note', text: 'The bot is switched off in Settings.' }];
+  c.sim_history = c.sim_history || []; // the test chat's own history, for the AI
   await converse(ws, c, text, button, first);
   const out = c.sim;
   delete c.sim;
+  c.sim_history.push(
+    { direction: 'in', body: text },
+    ...out.map((o) => ({ direction: 'out', body: o.text || o.body || o.caption || '' })),
+  );
+  c.sim_history = c.sim_history.slice(-14);
   return out;
 }
 

@@ -1,11 +1,12 @@
 /* Settings, in tabs: General · Messages · Languages · Human touch · Safety · Account. */
 'use strict';
 
-let settingsTab = 'general';
+let settingsTab = recall('settings', 'general');
 const SETTINGS_TABS = [
   ['general', 'sliders', 'General'],
   ['messages', 'chat', 'Messages'],
   ['languages', 'globe', 'Languages'],
+  ['ai', 'bot', 'AI brain'],
   ['human', 'sparkle', 'Human touch'],
   ['safety', 'shield', 'Safety'],
   ['team', 'team', 'Team'],
@@ -154,6 +155,71 @@ views.options = async () => {
         <div class="note">${ic('info', 'sm')}<span>Built-in replies (prices, “typing…”, buttons, thanks, goodbye…) are already translated. For <b>your own</b> answers, add each language on the product or answer — any language you leave empty uses English.</span></div>
       </div>
 
+      <div data-panel="ai"><div class="grid-cards">
+        ${section(
+          'bot',
+          'How smart should the bot be?',
+          'The built-in brain is free and works offline. Add an AI for natural, free-form answers.',
+          `<div class="radio-cards">
+             ${[
+               [
+                 'off',
+                 'Built-in brain only',
+                 'Free, private, offline. Understands products, prices, sizes, delivery… in 11 languages.',
+               ],
+               [
+                 'assist',
+                 'Built-in + AI when needed (recommended)',
+                 'Built-in answers first; the AI steps in only when the built-in brain doesn’t know — instead of “let me check”.',
+               ],
+               [
+                 'smart',
+                 'AI answers everything it can',
+                 'The AI chats naturally about your products and policies. Welcome, buttons, orders, opt-out and hand-over still work the same.',
+               ],
+             ]
+               .map(
+                 ([v, t, d]) =>
+                   `<label class="radio-card"><input type="radio" name="ai_mode" value="${v}" ${(s.ai_mode || 'off') === v ? 'checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`,
+               )
+               .join('')}
+           </div>`,
+        )}
+        ${section(
+          'plug',
+          'AI provider',
+          'Use your own account — you pay the provider directly (usually a few paise per reply), or run it free on your computer.',
+          `<label class="field"><span>Provider</span><select name="ai_provider" id="aiProv">
+             ${[
+               ['anthropic', 'Claude (Anthropic)'],
+               ['openai', 'OpenAI or compatible — OpenAI, Google Gemini, Groq, OpenRouter'],
+               ['ollama', 'Ollama — free, runs on your own computer'],
+             ]
+               .map(
+                 ([v, t]) =>
+                   `<option value="${v}" ${(s.ai_provider || 'anthropic') === v ? 'selected' : ''}>${t}</option>`,
+               )
+               .join('')}</select></label>
+           <label class="field" id="aiBaseWrap"><span>API address</span><input name="ai_base_url" value="${esc(s.ai_base_url || '')}" placeholder="https://api.openai.com/v1">${hint('OpenAI: https://api.openai.com/v1 · Gemini: https://generativelanguage.googleapis.com/v1beta/openai · Groq: https://api.groq.com/openai/v1 · Ollama: http://localhost:11434/v1')}</label>
+           <div class="grid2"><label class="field"><span>Model</span><input name="ai_model" value="${esc(s.ai_model || '')}" placeholder="e.g. claude-haiku-5-5">${hint('A fast, low-cost model is best for chat. Check your provider’s model list.')}</label>
+             <label class="field"><span>API key</span><input name="ai_api_key" type="password" value="${esc(s.ai_api_key || '')}" autocomplete="off" placeholder="Paste your key">${hint('From your provider’s console. Not needed for Ollama. Stored on your server only.')}</label></div>
+           <div class="row wrap" style="gap:8px;margin-top:14px"><button type="button" class="btn" id="aiTest">${ic('bot', 'sm')} Save &amp; test AI</button><span class="muted small" id="aiTestOut"></span></div>`,
+        )}
+        ${section(
+          'edit',
+          'Notes for the AI',
+          'Anything a new shop assistant should know.',
+          `<label class="field"><span>Instructions</span><textarea name="ai_instructions" rows="5" placeholder="e.g. We are closed on Sundays. Free delivery above ₹999. For weddings, suggest the Kasavu Saree. Never promise delivery dates — say 3–5 days.">${esc(s.ai_instructions || '')}</textarea>${hint('The AI also knows all your products, prices, product answers and business answers automatically.')}</label>
+           ${num('ai_daily_limit', 'Most AI replies per day', 'replies')}`,
+        )}
+        ${section(
+          'shield',
+          'Safe by design',
+          '',
+          `<ul class="plain-list"><li>Uses only facts from your CRM — never invents prices, stock or promises.</li><li>If it doesn’t know, it says it will check and flags the chat under “Needs you”.</li><li>Honest when asked “are you a bot?”, and hands over to a person when asked.</li><li>Replies in the customer’s language. If the AI is off or unreachable, the built-in brain answers.</li><li>Customer messages are sent to the provider you choose; with Ollama they never leave your computer.</li></ul>`,
+        )}
+      </div></div>
+
       <div data-panel="human">
         ${section(
           'sparkle',
@@ -216,7 +282,7 @@ views.options = async () => {
   const form = $('#sForm');
   bindLangFields(root);
   bindTabs(root, (id) => {
-    settingsTab = id;
+    remember('settings', (settingsTab = id));
     $('#saveBar').classList.toggle('hidden', id === 'account' || id === 'team');
     if (id === 'team') drawTeam();
   })(settingsTab);
@@ -274,11 +340,50 @@ views.options = async () => {
     );
   };
   bindLangPicker();
+  // a language added from a message's dropdown
+  const onLangs = (e) => {
+    if (!form.isConnected) return document.removeEventListener('langs-changed', onLangs);
+    langs = e.detail.slice();
+    form.languages.value = langs.join(',');
+    const sel = $('#defLang');
+    $$('option', sel).forEach((o) => (o.disabled = !langs.includes(o.value)));
+    setLangFieldLangs(root, langs);
+    $('#langPick').innerHTML = langPicker();
+    bindLangPicker();
+  };
+  document.addEventListener('langs-changed', onLangs);
   const syncMode = () => {
     const mode = $('[name=reply_mode]:checked', form).value;
     form.reply_language.value = mode === 'auto' ? 'auto' : $('#defLang').value;
   };
   $$('[name=reply_mode]', form).forEach((r) => (r.onchange = syncMode));
+  // AI brain
+  const syncProv = () => {
+    const p = $('#aiProv').value;
+    $('#aiBaseWrap').classList.toggle('hidden', p === 'anthropic');
+    form.ai_model.placeholder = {
+      anthropic: 'e.g. claude-haiku-5-5',
+      openai: 'e.g. gpt-4o-mini or gemini-2.5-flash',
+      ollama: 'e.g. llama3.2 or qwen2.5',
+    }[p];
+    form.ai_base_url.placeholder = p === 'ollama' ? 'http://localhost:11434/v1' : 'https://api.openai.com/v1';
+  };
+  $('#aiProv').onchange = syncProv;
+  syncProv();
+  $('#aiTest').onclick = async () => {
+    const out = $('#aiTestOut');
+    out.textContent = 'Asking the AI…';
+    try {
+      if (!$('[name=ai_mode]:checked', form) || $('[name=ai_mode]:checked', form).value === 'off')
+        $('[name=ai_mode][value=assist]', form).checked = true;
+      form.requestSubmit();
+      await new Promise((r) => setTimeout(r, 600));
+      const r = await api('ai_test', { body: {} });
+      out.innerHTML = `${ic('check', 'xs')} AI says: “${esc(r.reply.slice(0, 200))}”`;
+    } catch (e) {
+      out.innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`;
+    }
+  };
   $('#defLang').addEventListener('change', syncMode);
 
   form.onsubmit = async (e) => {
@@ -286,7 +391,7 @@ views.options = async () => {
     syncMode();
     const body = {};
     $$('[name]', form).forEach((el) => {
-      if (el.name === 'reply_mode') return;
+      if (el.name === 'reply_mode' || (el.type === 'radio' && !el.checked)) return;
       body[el.name] = el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value;
     });
     try {

@@ -111,14 +111,45 @@ function login(username, password, ip) {
   return startSession(acc.id);
 }
 
-function startSession(accountId) {
-  const token = crypto.randomBytes(32).toString('hex');
-  const S = sessions();
-  S[token] = { id: accountId, exp: Date.now() + TTL };
-  for (const [t, s] of Object.entries(S)) if (s.exp < Date.now()) delete S[t];
-  store.save('sessions');
-  return token;
+// ---------- sessions: signed cookies ----------
+// The cookie carries "who and until when", signed with a server secret, so a login survives page
+// refreshes AND server restarts (Render's free plan wipes files on every restart). Changing a
+// password bumps the account's version, which signs out every other device.
+function sessionSecret() {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  // same secret after every restart when the owner password comes from the environment
+  if (process.env.ADMIN_PASSWORD)
+    return 'wacrm:' + crypto.createHash('sha256').update(process.env.ADMIN_PASSWORD).digest('hex');
+  const C = config();
+  if (!C.session_secret) {
+    C.session_secret = crypto.randomBytes(32).toString('hex');
+    store.save('config');
+  }
+  return C.session_secret;
 }
+const stamp = (acc) =>
+  crypto
+    .createHash('sha256')
+    .update(`${acc.id}:${acc.username}:${acc.pv || 0}`)
+    .digest('hex')
+    .slice(0, 12);
+const signPart = (data) => crypto.createHmac('sha256', sessionSecret()).update(data).digest('base64url');
+
+function startSession(accountId) {
+  const acc = accounts().list.find((a) => a.id === accountId);
+  const data = Buffer.from(
+    JSON.stringify({
+      i: accountId,
+      e: Date.now() + TTL,
+      v: acc ? stamp(acc) : '',
+      n: crypto.randomBytes(6).toString('hex'),
+    }),
+  ).toString('base64url');
+  return `${data}.${signPart(data)}`;
+}
+
+/** Signed out tokens (until they expire anyway) */
+const revoked = () => store.load('revoked', {});
 
 function parseCookies(req) {
   const out = {};
@@ -131,9 +162,25 @@ function parseCookies(req) {
 
 function current(req) {
   const t = parseCookies(req)[COOKIE];
-  const s = t && sessions()[t];
-  if (!s || s.exp < Date.now()) return null;
-  return accounts().list.find((a) => a.id === s.id) || null;
+  if (!t) return null;
+  if (!t.includes('.')) {
+    // logins from before signed cookies
+    const s = sessions()[t];
+    if (!s || s.exp < Date.now()) return null;
+    return accounts().list.find((a) => a.id === s.id) || null;
+  }
+  const [data, sig] = t.split('.');
+  const good = signPart(data);
+  if (!sig || sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
+  let p;
+  try {
+    p = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (!p || p.e < Date.now() || revoked()[p.n]) return null;
+  const acc = accounts().list.find((a) => a.id === p.i);
+  return acc && stamp(acc) === p.v ? acc : null;
 }
 
 function endSession(req) {
@@ -141,6 +188,17 @@ function endSession(req) {
   if (t && sessions()[t]) {
     delete sessions()[t];
     store.save('sessions');
+  }
+  if (t && t.includes('.')) {
+    try {
+      const p = JSON.parse(Buffer.from(t.split('.')[0], 'base64url').toString('utf8'));
+      const R = revoked();
+      R[p.n] = p.e;
+      for (const [k, e] of Object.entries(R)) if (e < Date.now()) delete R[k];
+      store.save('revoked');
+    } catch {
+      /* */
+    }
   }
 }
 
@@ -164,11 +222,13 @@ function changePassword(acc, oldPw, newPw) {
   if (verify(newPw, acc.password)) throw new Error('Choose a password different from the current one');
   acc.password = hash(checkPassword(newPw));
   acc.must_change_password = false;
+  acc.pv = (acc.pv || 0) + 1; // other devices are signed out
   store.save('accounts');
 }
 
 function setPassword(acc, pw) {
   acc.password = hash(checkPassword(pw));
+  acc.pv = (acc.pv || 0) + 1;
   acc.must_change_password = true; // they should pick their own after logging in
   store.save('accounts');
 }

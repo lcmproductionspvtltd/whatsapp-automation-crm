@@ -11,6 +11,7 @@ const api = require('./src/api');
 const auth = require('./src/auth');
 const webhook = require('./src/whatsapp/webhook');
 const restApi = require('./src/integrations/rest-api');
+const { oggToWebm } = require('./src/whatsapp/ogg');
 const tunnel = require('./src/tunnel');
 const { getWs, initWs, applyEnv } = require('./src/workspace');
 const { mimeOf } = require('./src/util');
@@ -152,7 +153,19 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(401);
         return res.end('Login required');
       }
-      const file = getWs(auth.wsIdOf(acc)).uploadPath(p.slice(7));
+      let file = getWs(auth.wsIdOf(acc)).uploadPath(p.slice(7));
+      // iPhone / Safari: WhatsApp voice notes (Ogg/Opus) are served as WebM/Opus, converted once and cached
+      if (url.searchParams.get('as') === 'webm' && /\.(ogg|opus)$/i.test(file) && fs.existsSync(file)) {
+        const cached = file.replace(/\.(ogg|opus)$/i, '.safari.webm');
+        if (!fs.existsSync(cached)) {
+          try {
+            fs.writeFileSync(cached, oggToWebm(fs.readFileSync(file)));
+          } catch {
+            /* not Opus: serve the original */
+          }
+        }
+        if (fs.existsSync(cached)) file = cached;
+      }
       const mime = mimeOf(file);
       return sendFile(req, res, file, {
         cache: 'private, max-age=86400',
