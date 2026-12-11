@@ -4,6 +4,7 @@ services:
   - type: web
     name: whatsapp-automation-crm
     runtime: node
+    region: singapore        # closest to India
     plan: starter            # persistent disk needs a paid plan; free instances also sleep and delay replies
     buildCommand: echo "no build needed"
     startCommand: node server.js
