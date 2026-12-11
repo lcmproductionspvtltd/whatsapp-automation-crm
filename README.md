@@ -1,12 +1,14 @@
 # WhatsApp Automation CRM
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/lcmproductionspvtltd/whatsapp-automation-crm)
+
 A self-contained WhatsApp CRM for any business, built on the **official WhatsApp Business Cloud API** from Meta.
 No unofficial libraries and no WhatsApp Web scraping, so your number isn't at risk from that.
 
 - **No database.** Everything is saved as plain `.json` files in the `data/` folder. Back up by copying that folder.
 - **No PHP and no `npm install`.** One Node.js file (`server.js`) with zero dependencies, plus an HTML/CSS/JS dashboard.
 - **Runs anywhere:** on your desktop (Windows, Mac, Linux), in the cloud (Render, a VPS, any Docker host) or with cPanel's *Setup Node.js App*.
-- **Mobile-friendly.** Open it on your phone, and "Add to Home screen" to use it like an app.
+- **Mobile-friendly, light and dark mode.** Open it on your phone, and "Add to Home screen" to use it like an app.
 - **Username and password login.** Each account connects its own WhatsApp number.
 
 ---
@@ -15,7 +17,8 @@ No unofficial libraries and no WhatsApp Web scraping, so your number isn't at ri
 
 | | |
 |---|---|
-| 💬 **Inbox** | Every WhatsApp message (customer, bot, you, and your phone app in coexistence mode), with photos, voice notes, videos, files and live ✓ / ✓✓ / blue ticks. |
+| 💬 **Inbox** | Every WhatsApp message (customer, bot, you, and your phone app in coexistence mode), with photos, videos, files and live ✓ / ✓✓ / blue ticks. |
+| 🎤 **Voice notes** | Record a voice note right in the browser (phone or desktop) and it arrives as a **real WhatsApp voice note** (mic icon, transcription). Customers' voice notes play in the inbox with speed control. Recordings are converted to Ogg/Opus by a built-in converter, no extra software needed. |
 | 🛍️ **Product auto-replies** | Add products with a photo, price, description, keywords, a **pre-recorded voice note**, a video and a PDF. When a customer types the product name or a keyword, the bot sends all of it automatically. |
 | 📋 **Product menu** | New customers and "hi / menu" get a tappable WhatsApp list of your products. |
 | ✅ **Order buttons** | *Order now · More products · Talk to agent* follow every product. "Order now" marks the customer as a **hot lead** and passes the chat to you. |
@@ -83,7 +86,8 @@ Send "hi" to your business number from another phone. The welcome message and pr
 
 ## 3. Daily use
 
-- **Products:** add a photo, price, description, **keywords customers actually type**, and your recorded voice note (MP3, M4A, OGG, AAC or AMR, up to 16 MB).
+- **Products:** add a photo, price, description and the **keywords customers actually type**. Then tap **Record voice note** (or upload MP3, M4A, OGG, AAC or AMR, up to 16 MB).
+- **Microphone:** browsers allow recording only on `https://` or `http://localhost`. On a phone, open the cloud (https) address to record.
 - **Flows:** rules for common questions (price, location, delivery, timings). They run before the built-in flow, lowest priority number first.
 - **Inbox:** "👤 Needs human" lists chats waiting for you. **Take over** pauses the bot and **Resume bot** turns it back on. 🛍️ sends a product by hand.
 - **Settings:** edit the welcome, fallback, hand-over and opt-out texts, and change your password.
@@ -105,6 +109,7 @@ lib/wa.js            official WhatsApp Cloud API client
 lib/messenger.js     sending + 24h / opt-out rules
 lib/bot.js           auto-reply engine
 lib/webhook.js       receives WhatsApp events, routes them to the right account
+lib/ogg.js           converts browser recordings (WebM/Opus) to WhatsApp voice notes (Ogg/Opus)
 lib/api.js           JSON API for the dashboard
 public/              dashboard (index.html, app.js, style.css)
 data/                created automatically: accounts.json, sessions.json, ws/<id>/{settings,contacts,products,rules}.json, chats/, uploads/
