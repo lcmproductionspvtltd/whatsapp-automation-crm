@@ -23,6 +23,7 @@ const intents = Object.fromEntries(
 // Each server module is wrapped like a tiny CommonJS module; requires resolve by file name.
 const MODULES = {
   util: 'src/util.js',
+  languages: 'src/bot/languages.js',
   nlu: 'src/bot/nlu.js',
   replies: 'src/bot/replies.js',
   engine: 'src/bot/engine.js',

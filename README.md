@@ -51,8 +51,10 @@ The backup contains your WhatsApp token and customer chats, so never put it anyw
 |---|---|
 | 💬 **Inbox** | All WhatsApp chats with photos, videos, files and voice notes, live ✓✓ ticks, "Needs you" and "Hot leads" filters, contact panel with stage, tags and notes. |
 | 🎤 **Voice notes** | Record in the browser. Recordings arrive as real WhatsApp voice notes (they're converted to Ogg/Opus inside the app). Incoming voice notes play with a waveform and 1× / 1.5× / 2× speed. |
-| 🧠 **Understands customers** | Finds the product (even with typos) and the question: price, stock, size, colour, material, discount, photos, order, delivery, payment, returns, address, timings. Works in English, Hinglish, **Malayalam** and Manglish, offline, with no AI service fees. |
-| 🛍️ **Product answers** | Each product has a photo, video, brochure, your voice note, and answers per question as English and Malayalam text and/or voice. |
+| 🧠 **Understands customers** | Finds the product (even with typos) and the question: price, stock, size, colour, material, discount, photos, order, delivery, payment, returns, address, timings. Works in **English, Malayalam, Manglish, Hindi (and Hinglish) and Arabic**, offline, with no AI service fees. |
+| 🌐 **Multi-language replies** | Pick any mix of English, മലയാളം, Manglish, हिन्दी and العربية in *Settings → Languages*. The bot replies in the language each customer writes in (or always in your main language). Every message and answer has a box per language. |
+| 🧭 **Automation guide** | *Automation → Guide* walks you through the bot step by step with live progress: languages, welcome message, products, voice notes, answers, rules, test, go live. |
+| 🛍️ **Product answers** | Each product has a photo, video, brochure, your voice note, and answers per question as text in each of your languages and/or a voice note. |
 | 🙂 **Human-like replies** | WhatsApp's "typing…" indicator, natural pauses, greetings by time of day, varied wording and small talk. It answers honestly if asked "are you a bot?". |
 | 🧷 **Remembers the conversation** | "Saree price?" then "colours?" is answered about the saree. A plain "yes" after "Order now?" places the order. |
 | ⚡ **Automation** | Business answers (delivery, payment, address…), custom rules (text, photo, voice, buttons, product, hand-over, tag, stage) and a **Test your bot** chat. |
@@ -109,7 +111,8 @@ src/
     ogg.js                    Browser recordings (WebM) → WhatsApp voice notes (Ogg/Opus)
   bot/
     nlu.js                    Understanding: products and questions, 4 languages
-    replies.js                Built-in replies (English + Malayalam)
+    languages.js              Language detection, Hindi/Arabic keywords, per-language texts
+    replies.js                Built-in replies (English, Malayalam, Manglish, Hindi, Arabic)
     engine.js                 Conversation flow, memory, human-like sending, test mode
 public/                       Dashboard: plain HTML/CSS/JS, no build step
   index.html                  Page shell + built-in icon set

@@ -59,6 +59,11 @@ const norm = (s) =>
     .normalize('NFC')
     .toLowerCase()
     .replace(/[‌‍]/g, '')
+    // Arabic: one spelling for alef / ya / ta marbuta, no tatweel or short-vowel marks
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[ـ\u064B-\u065F\u0670]/g, '')
     .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();

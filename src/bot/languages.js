@@ -1,0 +1,210 @@
+// Languages the bot can reply in, how it recognises them, and the words customers use in Hindi and Arabic.
+//   en English · ml Malayalam (മലയാളം) · mg Manglish (Malayalam in English letters) · hi Hindi (हिन्दी) · ar Arabic (العربية)
+// Settings: `languages` = languages the business replies in (comma list), `default_language`,
+//           `reply_language` = 'auto' (match the customer) or a fixed language code.
+'use strict';
+const { norm } = require('../util');
+
+const LANGS = {
+  en: { name: 'English', native: 'English' },
+  ml: { name: 'Malayalam', native: 'മലയാളം' },
+  mg: { name: 'Manglish', native: 'Manglish' },
+  hi: { name: 'Hindi', native: 'हिन्दी' },
+  ar: { name: 'Arabic', native: 'العربية', rtl: true },
+};
+const CODES = Object.keys(LANGS);
+
+// When there is no text in a language, use the next one in its chain
+const CHAIN = { en: ['en'], ml: ['ml', 'en'], mg: ['mg', 'en', 'ml'], hi: ['hi', 'en'], ar: ['ar', 'en'] };
+
+const SCRIPT = { ml: /[ഀ-ൿ]/, hi: /[ऀ-ॿ]/, ar: /[؀-ۿݐ-ݿ]/ };
+
+// Common words that give the language away when written in English letters
+const MANGLISH = new Set(
+  'enthu entha enthanu enthaanu ethra ethrayanu ethrayaa ethraya undo undu venam veno venda vendaa aanu ano aano alle allo kittum kittumo kittuo evide eppo eppol eppozha sugamano sukhamano sukhamaano chetta chettan chechi njan njaan ningal ningalude ningalkku ille illa illallo cheyyam cheyyamo cheyyamo tharumo tharamo onnu kure nalla mathi pinne vila niram kaanikku kanikku ayakku ayakkamo ayakkumo parayu parayoo paranju sheri shari nanni namaskaram kollam adipoli entho engane enganeya ethu ethaanu kittan vangan vaangan'.split(
+    ' ',
+  ),
+);
+const HINGLISH = new Set(
+  'kya kyaa hai hain kitna kitne kitni chahiye bhai bhaiya haan haa nahi nahin kab kaise kaisa kaha kahan mujhe aap aapka milega milegi batao bataiye karo kijiye wala wali dikhao dikhaiye accha acha achha theek thik namaste dhanyavad shukriya kripya abhi kal'.split(
+    ' ',
+  ),
+);
+
+/** Which language is this message written in? null when it gives no clue ("ok", "👍", "123"). */
+function detect(raw) {
+  const s = String(raw || '');
+  for (const code of ['ml', 'hi', 'ar']) if (SCRIPT[code].test(s)) return code;
+  const words = norm(s).split(' ').filter(Boolean);
+  if (!words.some((w) => /[a-z]/.test(w))) return null;
+  let mg = 0,
+    hi = 0;
+  for (const w of words) {
+    if (MANGLISH.has(w)) mg++;
+    if (HINGLISH.has(w)) hi++;
+  }
+  if (mg || hi) return mg >= hi ? 'mg' : 'hi';
+  return words.length <= 2 ? null : 'en'; // "ok", "hi there", "price?" could be anyone
+}
+
+function enabled(ws) {
+  const list = ws.list('languages').filter((c) => LANGS[c]);
+  return list.length ? list : ['en'];
+}
+function defaultLang(ws) {
+  const list = enabled(ws);
+  const d = ws.get('default_language');
+  return list.includes(d) ? d : list[0];
+}
+
+/** Pick the reply language for this message. */
+function choose(ws, c, raw, button) {
+  const mode = ws.get('reply_language') || 'auto';
+  if (LANGS[mode]) return mode; // always this language
+  const list = enabled(ws);
+  const keep = list.includes(c.lang) ? c.lang : defaultLang(ws);
+  if (button || !raw) return keep;
+  const d = detect(raw);
+  if (!d) return keep;
+  if (list.includes(d)) return d;
+  if (d === 'mg' && list.includes('ml')) return 'ml'; // Manglish off → Malayalam script
+  if (d === 'ml' && list.includes('mg')) return 'mg';
+  if (d === 'hi' && SCRIPT.hi.test(String(raw)) === false && list.includes('en')) return 'en'; // Hinglish, Hindi off
+  return defaultLang(ws);
+}
+
+/** First non-empty value along the language chain. get(code) returns the text for that language. */
+function pick(lang, get) {
+  for (const l of CHAIN[lang] || ['en']) {
+    const v = get(l);
+    if (v) return v;
+  }
+  for (const l of CODES) {
+    const v = get(l);
+    if (v) return v;
+  }
+  return '';
+}
+
+/** Text of a saved answer in this language (answers keep text, text_ml, text_mg, text_hi, text_ar). */
+const answerText = (ans, lang) => pick(lang, (l) => (l === 'en' ? ans.text : ans['text_' + l]));
+const hasContent = (a) =>
+  Boolean(a && (a.voice || a.image || CODES.some((l) => (l === 'en' ? a.text : a['text_' + l]))));
+
+// ---- Words customers use, in Hindi (Devanagari) and Arabic. Added to the intents in nlu.js ----
+const WORDS = {
+  price: [
+    'कीमत',
+    'दाम',
+    'कितने का',
+    'कितने की',
+    'कितना',
+    'रेट',
+    'प्राइस',
+    'मूल्य',
+    'سعر',
+    'بكم',
+    'كم سعر',
+    'كم الثمن',
+    'ثمن',
+    'قيمه',
+    'تكلفه',
+  ],
+  stock: ['उपलब्ध', 'स्टॉक', 'मिलेगा', 'मिलेगी', 'है क्या', 'मौजूद', 'متوفر', 'موجود', 'متاح', 'عندكم', 'يوجد'],
+  size: ['साइज़', 'साइज', 'नाप', 'माप', 'مقاس', 'مقاسات', 'حجم', 'قياس'],
+  colour: ['रंग', 'कलर', 'لون', 'الوان'],
+  material: ['कपड़ा', 'मटीरियल', 'फैब्रिक', 'خامه', 'قماش', 'ماده'],
+  discount: ['छूट', 'डिस्काउंट', 'ऑफ़र', 'ऑफर', 'सेल', 'خصم', 'تخفيض', 'عرض', 'عروض', 'تخفيضات'],
+  media: ['फोटो', 'फ़ोटो', 'तस्वीर', 'वीडियो', 'दिखाओ', 'दिखाइए', 'صوره', 'صور', 'فيديو', 'ارني'],
+  order: ['ऑर्डर', 'खरीदना', 'लेना है', 'बुक करो', 'اطلب', 'طلب', 'اريد', 'شراء', 'اشتري', 'احجز'],
+  delivery: ['डिलीवरी', 'कब तक', 'कब मिलेगा', 'शिपिंग', 'पहुंचेगा', 'पहुँचेगा', 'توصيل', 'شحن', 'متى يصل', 'يوصل'],
+  payment: ['पेमेंट', 'भुगतान', 'कैश ऑन डिलीवरी', 'यूपीआई', 'دفع', 'الدفع عند الاستلام', 'تحويل', 'بطاقه', 'كاش'],
+  returns: ['रिटर्न', 'वापस', 'वापसी', 'बदलना', 'एक्सचेंज', 'ارجاع', 'استرجاع', 'استبدال', 'تبديل'],
+  location: ['पता', 'कहाँ', 'कहां', 'दुकान', 'लोकेशन', 'عنوان', 'وين', 'اين', 'موقع', 'المحل'],
+  hours: ['समय', 'कब खुलता', 'टाइमिंग', 'खुला', 'ساعات', 'الدوام', 'متى تفتحون', 'مفتوح', 'اوقات', 'مواعيد'],
+  greeting: [
+    'नमस्ते',
+    'नमस्कार',
+    'हेलो',
+    'हाय',
+    'राम राम',
+    'مرحبا',
+    'السلام عليكم',
+    'اهلا',
+    'هلا',
+    'صباح الخير',
+    'مساء الخير',
+  ],
+  thanks: ['धन्यवाद', 'शुक्रिया', 'थैंक्स', 'थैंक यू', 'شكرا', 'مشكور', 'يعطيك العافيه'],
+  bye: ['अलविदा', 'बाय', 'फिर मिलेंगे', 'مع السلامه', 'باي', 'وداعا'],
+  howareyou: ['कैसे हो', 'कैसे हैं', 'क्या हाल है', 'كيف حالك', 'كيفك', 'شلونك'],
+  bot: ['बॉट', 'रोबोट', 'क्या आप इंसान', 'मशीन', 'روبوت', 'بوت', 'هل انت انسان'],
+  yes: ['हाँ', 'हां', 'जी हाँ', 'जी', 'ज़रूर', 'बिल्कुल', 'نعم', 'ايوه', 'اكيد', 'تمام'],
+  ok: ['ठीक है', 'ओके', 'अच्छा', 'حسنا', 'اوكي', 'ماشي', 'طيب'],
+  no: ['नहीं', 'नही', 'रहने दो', 'لا', 'لا شكرا', 'مو الحين'],
+  agent: [
+    'एजेंट',
+    'इंसान',
+    'व्यक्ति से बात',
+    'कॉल करो',
+    'बात करनी है',
+    'موظف',
+    'خدمه العملاء',
+    'اكلم شخص',
+    'اتصل بي',
+    'مدير',
+  ],
+};
+
+// ---- Default texts for the settings that have a version per language ----
+const TEXT_DEFAULTS = {
+  welcome_text: {
+    mg: 'Namaskaram {{name}}! 👋 *{{business}}*-ilekku swagatham.\nEthu product-ine kurichum chodikkaam — vila, size, delivery — allenkil thaazhe *Products* tap cheyyoo 😊',
+    hi: 'नमस्ते {{name}}! 👋 *{{business}}* में आपका स्वागत है।\nकिसी भी प्रोडक्ट के बारे में पूछिए — कीमत, साइज़, डिलीवरी — या नीचे *प्रोडक्ट देखें* पर टैप कीजिए 😊',
+    ar: 'مرحباً {{name}}! 👋 أهلاً بك في *{{business}}*.\nاسألني عن أي منتج — السعر، المقاسات، التوصيل — أو اضغط على *عرض المنتجات* بالأسفل 😊',
+  },
+  fallback_text: {
+    mg: 'Kshamikkanam, manassilaayilla 🙈\nOru product-nte peru type cheyyoo, allenkil vila / delivery chodikkoo.',
+    hi: 'माफ़ कीजिए, बात समझ नहीं आई 🙈\nप्रोडक्ट का नाम लिखिए, कीमत या डिलीवरी के बारे में पूछिए, या नीचे टैप कीजिए।',
+    ar: 'عذراً، لم أفهم ذلك تماماً 🙈\nاكتب اسم المنتج، أو اسأل عن السعر أو التوصيل، أو اضغط بالأسفل.',
+  },
+  handoff_text: {
+    mg: 'Nanni! Njangalude team-ile oraal udane ivide marupadi tharum 🙏',
+    hi: 'धन्यवाद! हमारी टीम का कोई सदस्य जल्द ही यहीं जवाब देगा 🙏',
+    ar: 'شكراً لك! سيرد عليك أحد أعضاء فريقنا هنا قريباً 🙏',
+  },
+  menu_header: { mg: 'Njangalude products', hi: 'हमारे प्रोडक्ट', ar: 'منتجاتنا' },
+  menu_body: {
+    mg: 'Oru product thiranjedukkoo — photo, details, voice note ellaam kittum.',
+    hi: 'कोई प्रोडक्ट चुनिए — फ़ोटो, डिटेल्स और वॉइस नोट मिलेंगे।',
+    ar: 'اختر منتجاً لتحصل على التفاصيل الكاملة والصور ورسالة صوتية.',
+  },
+  optout_text: {
+    mg: 'Ningale unsubscribe cheythu. Ini automatic messages varilla. Veendum thudangaan START ennu ayakkoo.',
+    hi: 'आपको अनसब्सक्राइब कर दिया गया है, अब ऑटोमैटिक मैसेज नहीं आएँगे। दोबारा शुरू करने के लिए START भेजिए।',
+    ar: 'تم إلغاء اشتراكك ولن تصلك رسائل تلقائية. أرسل START في أي وقت للعودة.',
+  },
+  optin_text: {
+    ml: 'വീണ്ടും സ്വാഗതം! ഇനി മറുപടികൾ ലഭിക്കും. പ്രോഡക്റ്റുകൾ കാണാൻ *menu* എന്ന് ടൈപ്പ് ചെയ്യൂ.',
+    mg: 'Thirike swagatham! Ini marupadikal kittum. Products kaanaan *menu* ennu type cheyyoo.',
+    hi: 'फिर से स्वागत है! अब आपको जवाब मिलेंगे। प्रोडक्ट देखने के लिए *menu* लिखिए।',
+    ar: 'أهلاً بعودتك! ستصلك الردود مجدداً. اكتب *menu* لعرض المنتجات.',
+  },
+};
+const TEXT_KEYS = Object.keys(TEXT_DEFAULTS);
+
+module.exports = {
+  LANGS,
+  CODES,
+  CHAIN,
+  detect,
+  enabled,
+  defaultLang,
+  choose,
+  pick,
+  answerText,
+  hasContent,
+  WORDS,
+  TEXT_DEFAULTS,
+  TEXT_KEYS,
+};

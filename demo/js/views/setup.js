@@ -26,10 +26,10 @@ function setupSteps(d) {
       title: 'Secure your login',
       why: 'The default admin password is public. Use your own.',
       how: [
-        'Open <b>Settings</b> → <b>Change password</b>.',
+        'Open <b>Settings</b> → <b>Account</b> → <b>Change password</b>.',
         'Use at least 8 characters with letters and numbers. Keep it private.',
       ],
-      actions: [{ label: 'Open Settings', go: 'options' }],
+      actions: [{ label: 'Change password', settings: 'account' }],
     },
     {
       id: 'business',
@@ -38,10 +38,14 @@ function setupSteps(d) {
       title: 'Add your business details',
       why: 'Your business name is used in greetings: “Welcome to <i>Your Shop</i>”.',
       how: [
-        'Open <b>Settings</b> → <b>Bot replies</b> → <b>Business name</b>.',
-        'Optionally set an <b>Assistant name</b> (e.g. Riya) and your <b>Time zone</b> under <i>Talk like a person</i>.',
+        'Open <b>Settings</b> → <b>General</b> → <b>Business name</b>.',
+        'Optionally set an <b>Assistant name</b> (e.g. Riya) and pick your <b>Time zone</b> on the same tab.',
+        'Choose the languages you reply in under <b>Settings → Languages</b> — English, Malayalam, Manglish, Hindi, Arabic.',
       ],
-      actions: [{ label: 'Open Settings', go: 'options' }],
+      actions: [
+        { label: 'Business details', settings: 'general' },
+        { label: 'Languages', settings: 'languages' },
+      ],
     },
 
     // ---------- 2. Meta Business Suite ----------
@@ -154,10 +158,11 @@ function setupSteps(d) {
       title: 'Add answers to common questions',
       why: 'Price and availability are answered automatically; add size, colours, delivery, payment and anything else customers ask.',
       how: [
-        'In a product: <b>Answers to customer questions</b> → add Colours, Size, Material… (text and/or voice, English and Malayalam).',
-        'For the whole business: <b>Automation → Business answers</b> → Delivery, Payment, Returns, Address, Timings.',
+        'In a product: <b>Answers to customer questions</b> → add Colours, Size, Material… (text and/or voice, in each of your languages).',
+        'For the whole business: <b>Automation → Answers</b> → Delivery, Payment, Returns, Address, Timings.',
+        '<b>Automation → Setup guide</b> walks you through the whole bot step by step.',
       ],
-      actions: [{ label: 'Open Automation', go: 'rules' }],
+      actions: [{ label: 'Automation guide', go: 'rules', tab: 'guide' }],
     },
     {
       id: 'tested',
@@ -167,7 +172,7 @@ function setupSteps(d) {
       why: 'Chat as a customer and see exactly what the bot replies — nothing is sent.',
       how: [
         'Open <b>Automation</b> → <b>Test your bot</b>.',
-        'Try: “hi”, “saree price?”, “ഡെലിവറി എത്ര ദിവസം?”, “delivery eppo kittum”.',
+        'Try: “hi”, “saree price?”, “ഡെലിവറി എത്ര ദിവസം?”, “delivery eppo kittum”, “कितने का है?”, “بكم السعر؟”.',
       ],
       actions: [{ label: 'Test your bot', tester: true }],
     },
@@ -292,6 +297,8 @@ views.setup = async () => {
     b.onclick = () => {
       const [id, i] = b.dataset.act.split(':');
       const a = steps.find((s) => s.id === id).actions[Number(i)];
+      if (a.settings) return openSettings(a.settings);
+      if (a.tab) automationTab = a.tab;
       if (a.go) go(a.go);
       else if (a.tester) botTester();
       else if (a.copy)

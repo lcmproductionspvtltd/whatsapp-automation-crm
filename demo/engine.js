@@ -82,6 +82,11 @@ const norm = (s) =>
     .normalize('NFC')
     .toLowerCase()
     .replace(/[‌‍]/g, '')
+    // Arabic: one spelling for alef / ya / ta marbuta, no tatweel or short-vowel marks
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[ـ\u064B-\u065F\u0670]/g, '')
     .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -90,12 +95,227 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 module.exports = { mimeOf, extForMime, ALLOWED, kindOf, nowIso, norm, sleep };
 
 };
+defs["languages"] = function (module, exports, require) {
+// Languages the bot can reply in, how it recognises them, and the words customers use in Hindi and Arabic.
+//   en English · ml Malayalam (മലയാളം) · mg Manglish (Malayalam in English letters) · hi Hindi (हिन्दी) · ar Arabic (العربية)
+// Settings: `languages` = languages the business replies in (comma list), `default_language`,
+//           `reply_language` = 'auto' (match the customer) or a fixed language code.
+'use strict';
+const { norm } = require('../util');
+
+const LANGS = {
+  en: { name: 'English', native: 'English' },
+  ml: { name: 'Malayalam', native: 'മലയാളം' },
+  mg: { name: 'Manglish', native: 'Manglish' },
+  hi: { name: 'Hindi', native: 'हिन्दी' },
+  ar: { name: 'Arabic', native: 'العربية', rtl: true },
+};
+const CODES = Object.keys(LANGS);
+
+// When there is no text in a language, use the next one in its chain
+const CHAIN = { en: ['en'], ml: ['ml', 'en'], mg: ['mg', 'en', 'ml'], hi: ['hi', 'en'], ar: ['ar', 'en'] };
+
+const SCRIPT = { ml: /[ഀ-ൿ]/, hi: /[ऀ-ॿ]/, ar: /[؀-ۿݐ-ݿ]/ };
+
+// Common words that give the language away when written in English letters
+const MANGLISH = new Set(
+  'enthu entha enthanu enthaanu ethra ethrayanu ethrayaa ethraya undo undu venam veno venda vendaa aanu ano aano alle allo kittum kittumo kittuo evide eppo eppol eppozha sugamano sukhamano sukhamaano chetta chettan chechi njan njaan ningal ningalude ningalkku ille illa illallo cheyyam cheyyamo cheyyamo tharumo tharamo onnu kure nalla mathi pinne vila niram kaanikku kanikku ayakku ayakkamo ayakkumo parayu parayoo paranju sheri shari nanni namaskaram kollam adipoli entho engane enganeya ethu ethaanu kittan vangan vaangan'.split(
+    ' ',
+  ),
+);
+const HINGLISH = new Set(
+  'kya kyaa hai hain kitna kitne kitni chahiye bhai bhaiya haan haa nahi nahin kab kaise kaisa kaha kahan mujhe aap aapka milega milegi batao bataiye karo kijiye wala wali dikhao dikhaiye accha acha achha theek thik namaste dhanyavad shukriya kripya abhi kal'.split(
+    ' ',
+  ),
+);
+
+/** Which language is this message written in? null when it gives no clue ("ok", "👍", "123"). */
+function detect(raw) {
+  const s = String(raw || '');
+  for (const code of ['ml', 'hi', 'ar']) if (SCRIPT[code].test(s)) return code;
+  const words = norm(s).split(' ').filter(Boolean);
+  if (!words.some((w) => /[a-z]/.test(w))) return null;
+  let mg = 0,
+    hi = 0;
+  for (const w of words) {
+    if (MANGLISH.has(w)) mg++;
+    if (HINGLISH.has(w)) hi++;
+  }
+  if (mg || hi) return mg >= hi ? 'mg' : 'hi';
+  return words.length <= 2 ? null : 'en'; // "ok", "hi there", "price?" could be anyone
+}
+
+function enabled(ws) {
+  const list = ws.list('languages').filter((c) => LANGS[c]);
+  return list.length ? list : ['en'];
+}
+function defaultLang(ws) {
+  const list = enabled(ws);
+  const d = ws.get('default_language');
+  return list.includes(d) ? d : list[0];
+}
+
+/** Pick the reply language for this message. */
+function choose(ws, c, raw, button) {
+  const mode = ws.get('reply_language') || 'auto';
+  if (LANGS[mode]) return mode; // always this language
+  const list = enabled(ws);
+  const keep = list.includes(c.lang) ? c.lang : defaultLang(ws);
+  if (button || !raw) return keep;
+  const d = detect(raw);
+  if (!d) return keep;
+  if (list.includes(d)) return d;
+  if (d === 'mg' && list.includes('ml')) return 'ml'; // Manglish off → Malayalam script
+  if (d === 'ml' && list.includes('mg')) return 'mg';
+  if (d === 'hi' && SCRIPT.hi.test(String(raw)) === false && list.includes('en')) return 'en'; // Hinglish, Hindi off
+  return defaultLang(ws);
+}
+
+/** First non-empty value along the language chain. get(code) returns the text for that language. */
+function pick(lang, get) {
+  for (const l of CHAIN[lang] || ['en']) {
+    const v = get(l);
+    if (v) return v;
+  }
+  for (const l of CODES) {
+    const v = get(l);
+    if (v) return v;
+  }
+  return '';
+}
+
+/** Text of a saved answer in this language (answers keep text, text_ml, text_mg, text_hi, text_ar). */
+const answerText = (ans, lang) => pick(lang, (l) => (l === 'en' ? ans.text : ans['text_' + l]));
+const hasContent = (a) =>
+  Boolean(a && (a.voice || a.image || CODES.some((l) => (l === 'en' ? a.text : a['text_' + l]))));
+
+// ---- Words customers use, in Hindi (Devanagari) and Arabic. Added to the intents in nlu.js ----
+const WORDS = {
+  price: [
+    'कीमत',
+    'दाम',
+    'कितने का',
+    'कितने की',
+    'कितना',
+    'रेट',
+    'प्राइस',
+    'मूल्य',
+    'سعر',
+    'بكم',
+    'كم سعر',
+    'كم الثمن',
+    'ثمن',
+    'قيمه',
+    'تكلفه',
+  ],
+  stock: ['उपलब्ध', 'स्टॉक', 'मिलेगा', 'मिलेगी', 'है क्या', 'मौजूद', 'متوفر', 'موجود', 'متاح', 'عندكم', 'يوجد'],
+  size: ['साइज़', 'साइज', 'नाप', 'माप', 'مقاس', 'مقاسات', 'حجم', 'قياس'],
+  colour: ['रंग', 'कलर', 'لون', 'الوان'],
+  material: ['कपड़ा', 'मटीरियल', 'फैब्रिक', 'خامه', 'قماش', 'ماده'],
+  discount: ['छूट', 'डिस्काउंट', 'ऑफ़र', 'ऑफर', 'सेल', 'خصم', 'تخفيض', 'عرض', 'عروض', 'تخفيضات'],
+  media: ['फोटो', 'फ़ोटो', 'तस्वीर', 'वीडियो', 'दिखाओ', 'दिखाइए', 'صوره', 'صور', 'فيديو', 'ارني'],
+  order: ['ऑर्डर', 'खरीदना', 'लेना है', 'बुक करो', 'اطلب', 'طلب', 'اريد', 'شراء', 'اشتري', 'احجز'],
+  delivery: ['डिलीवरी', 'कब तक', 'कब मिलेगा', 'शिपिंग', 'पहुंचेगा', 'पहुँचेगा', 'توصيل', 'شحن', 'متى يصل', 'يوصل'],
+  payment: ['पेमेंट', 'भुगतान', 'कैश ऑन डिलीवरी', 'यूपीआई', 'دفع', 'الدفع عند الاستلام', 'تحويل', 'بطاقه', 'كاش'],
+  returns: ['रिटर्न', 'वापस', 'वापसी', 'बदलना', 'एक्सचेंज', 'ارجاع', 'استرجاع', 'استبدال', 'تبديل'],
+  location: ['पता', 'कहाँ', 'कहां', 'दुकान', 'लोकेशन', 'عنوان', 'وين', 'اين', 'موقع', 'المحل'],
+  hours: ['समय', 'कब खुलता', 'टाइमिंग', 'खुला', 'ساعات', 'الدوام', 'متى تفتحون', 'مفتوح', 'اوقات', 'مواعيد'],
+  greeting: [
+    'नमस्ते',
+    'नमस्कार',
+    'हेलो',
+    'हाय',
+    'राम राम',
+    'مرحبا',
+    'السلام عليكم',
+    'اهلا',
+    'هلا',
+    'صباح الخير',
+    'مساء الخير',
+  ],
+  thanks: ['धन्यवाद', 'शुक्रिया', 'थैंक्स', 'थैंक यू', 'شكرا', 'مشكور', 'يعطيك العافيه'],
+  bye: ['अलविदा', 'बाय', 'फिर मिलेंगे', 'مع السلامه', 'باي', 'وداعا'],
+  howareyou: ['कैसे हो', 'कैसे हैं', 'क्या हाल है', 'كيف حالك', 'كيفك', 'شلونك'],
+  bot: ['बॉट', 'रोबोट', 'क्या आप इंसान', 'मशीन', 'روبوت', 'بوت', 'هل انت انسان'],
+  yes: ['हाँ', 'हां', 'जी हाँ', 'जी', 'ज़रूर', 'बिल्कुल', 'نعم', 'ايوه', 'اكيد', 'تمام'],
+  ok: ['ठीक है', 'ओके', 'अच्छा', 'حسنا', 'اوكي', 'ماشي', 'طيب'],
+  no: ['नहीं', 'नही', 'रहने दो', 'لا', 'لا شكرا', 'مو الحين'],
+  agent: [
+    'एजेंट',
+    'इंसान',
+    'व्यक्ति से बात',
+    'कॉल करो',
+    'बात करनी है',
+    'موظف',
+    'خدمه العملاء',
+    'اكلم شخص',
+    'اتصل بي',
+    'مدير',
+  ],
+};
+
+// ---- Default texts for the settings that have a version per language ----
+const TEXT_DEFAULTS = {
+  welcome_text: {
+    mg: 'Namaskaram {{name}}! 👋 *{{business}}*-ilekku swagatham.\nEthu product-ine kurichum chodikkaam — vila, size, delivery — allenkil thaazhe *Products* tap cheyyoo 😊',
+    hi: 'नमस्ते {{name}}! 👋 *{{business}}* में आपका स्वागत है।\nकिसी भी प्रोडक्ट के बारे में पूछिए — कीमत, साइज़, डिलीवरी — या नीचे *प्रोडक्ट देखें* पर टैप कीजिए 😊',
+    ar: 'مرحباً {{name}}! 👋 أهلاً بك في *{{business}}*.\nاسألني عن أي منتج — السعر، المقاسات، التوصيل — أو اضغط على *عرض المنتجات* بالأسفل 😊',
+  },
+  fallback_text: {
+    mg: 'Kshamikkanam, manassilaayilla 🙈\nOru product-nte peru type cheyyoo, allenkil vila / delivery chodikkoo.',
+    hi: 'माफ़ कीजिए, बात समझ नहीं आई 🙈\nप्रोडक्ट का नाम लिखिए, कीमत या डिलीवरी के बारे में पूछिए, या नीचे टैप कीजिए।',
+    ar: 'عذراً، لم أفهم ذلك تماماً 🙈\nاكتب اسم المنتج، أو اسأل عن السعر أو التوصيل، أو اضغط بالأسفل.',
+  },
+  handoff_text: {
+    mg: 'Nanni! Njangalude team-ile oraal udane ivide marupadi tharum 🙏',
+    hi: 'धन्यवाद! हमारी टीम का कोई सदस्य जल्द ही यहीं जवाब देगा 🙏',
+    ar: 'شكراً لك! سيرد عليك أحد أعضاء فريقنا هنا قريباً 🙏',
+  },
+  menu_header: { mg: 'Njangalude products', hi: 'हमारे प्रोडक्ट', ar: 'منتجاتنا' },
+  menu_body: {
+    mg: 'Oru product thiranjedukkoo — photo, details, voice note ellaam kittum.',
+    hi: 'कोई प्रोडक्ट चुनिए — फ़ोटो, डिटेल्स और वॉइस नोट मिलेंगे।',
+    ar: 'اختر منتجاً لتحصل على التفاصيل الكاملة والصور ورسالة صوتية.',
+  },
+  optout_text: {
+    mg: 'Ningale unsubscribe cheythu. Ini automatic messages varilla. Veendum thudangaan START ennu ayakkoo.',
+    hi: 'आपको अनसब्सक्राइब कर दिया गया है, अब ऑटोमैटिक मैसेज नहीं आएँगे। दोबारा शुरू करने के लिए START भेजिए।',
+    ar: 'تم إلغاء اشتراكك ولن تصلك رسائل تلقائية. أرسل START في أي وقت للعودة.',
+  },
+  optin_text: {
+    ml: 'വീണ്ടും സ്വാഗതം! ഇനി മറുപടികൾ ലഭിക്കും. പ്രോഡക്റ്റുകൾ കാണാൻ *menu* എന്ന് ടൈപ്പ് ചെയ്യൂ.',
+    mg: 'Thirike swagatham! Ini marupadikal kittum. Products kaanaan *menu* ennu type cheyyoo.',
+    hi: 'फिर से स्वागत है! अब आपको जवाब मिलेंगे। प्रोडक्ट देखने के लिए *menu* लिखिए।',
+    ar: 'أهلاً بعودتك! ستصلك الردود مجدداً. اكتب *menu* لعرض المنتجات.',
+  },
+};
+const TEXT_KEYS = Object.keys(TEXT_DEFAULTS);
+
+module.exports = {
+  LANGS,
+  CODES,
+  CHAIN,
+  detect,
+  enabled,
+  defaultLang,
+  choose,
+  pick,
+  answerText,
+  hasContent,
+  WORDS,
+  TEXT_DEFAULTS,
+  TEXT_KEYS,
+};
+
+};
 defs["nlu"] = function (module, exports, require) {
 // The bot's "understanding": finds which product a customer means (even with typos)
-// and what they are asking about (price, size, delivery…), in English, Hinglish, Malayalam and Manglish.
+// and what they are asking about (price, size, delivery…), in English, Hinglish, Malayalam, Manglish,
+// Hindi and Arabic.
 // Fully offline — no AI service needed.
 'use strict';
 const { norm } = require('../util');
+const languages = require('./languages');
 
 // What customers ask, and the words they use for it. Order matters for display only.
 const INTENTS = {
@@ -696,6 +916,10 @@ const INTENTS = {
   },
 };
 
+// Hindi (Devanagari) and Arabic words live in languages.js
+for (const [intent, words] of Object.entries(languages.WORDS))
+  if (INTENTS[intent]) INTENTS[intent].words.push(...words);
+
 // ---------- fuzzy word matching (handles small typos) ----------
 function editDistance(a, b, max = 2) {
   if (Math.abs(a.length - b.length) > max) return max + 1;
@@ -713,9 +937,17 @@ function editDistance(a, b, max = 2) {
   return prev[b.length];
 }
 const ML_RE = /[\u0D00-\u0D7F]/;
+const AR_RE = /[\u0600-\u06FF]/;
+const LATIN_RE = /^[a-z0-9]+$/;
 const wordMatch = (w, k) =>
   w === k ||
-  (!ML_RE.test(k) && k.length >= 5 && w.length >= 4 && editDistance(w, k, 1) <= 1) ||
+  (LATIN_RE.test(k) && k.length >= 5 && w.length >= 4 && editDistance(w, k, 1) <= 1) ||
+  // Arabic glues "the / and / with" to the front of a word (السعر, والسعر, بالسعر)
+  (AR_RE.test(k) &&
+    k.length >= 2 &&
+    w.length - k.length <= 3 &&
+    w.endsWith(k) &&
+    /^(ال|وال|بال|فال|لل|و|ب|ف|ل)$/.test(w.slice(0, w.length - k.length))) ||
   (k.length >= 4 && w === k + 's') ||
   // Malayalam joins words together (വില + എത്ര = വിലയെത്ര), so a word can start with the keyword
   (ML_RE.test(k) && k.length >= 2 && w.startsWith(k)) ||
@@ -724,8 +956,8 @@ const wordMatch = (w, k) =>
     /^(vila|ethra|kittu|venam|vanga|niram|evide|samaya|nanni|sukha|alavu|valipp)/.test(k) &&
     w.startsWith(k));
 
-/** 'ml' when the message is written in Malayalam script, otherwise 'en'. */
-const detectLang = (raw) => (ML_RE.test(String(raw || '')) ? 'ml' : 'en');
+/** Language of a message: en / ml / mg / hi / ar, or null when it gives no clue. */
+const detectLang = (raw) => languages.detect(raw);
 
 /** Does the (normalised) message contain this phrase? Single words allow 1 typo; phrases need each word in order. */
 function contains(text, tokens, phrase) {
@@ -838,10 +1070,11 @@ module.exports = { INTENTS, analyse, findProducts, matchesWords, contains, varia
 
 };
 defs["replies"] = function (module, exports, require) {
-// Everything the bot says by itself, in English and Malayalam.
+// Everything the bot says by itself, in English, Malayalam, Manglish, Hindi and Arabic.
 // {{name}} {{business}} {{persona}} {{greeting}} {{product}} {{price}} {{topic}} are filled in when sending.
 // Several versions of one reply are joined with a '---' line; one is picked at random.
 'use strict';
+const { pick } = require('./languages');
 
 const SMALL_TALK = {
   greeting: [
@@ -906,6 +1139,7 @@ const ML = {
   stock: ['ഉണ്ട്, *{{product}}* സ്റ്റോക്കിൽ ഉണ്ട് ✅'],
   order_q: ['ഓർഡർ ചെയ്യട്ടെ? 😊', 'ഒന്ന് ബുക്ക് ചെയ്യട്ടെ?'],
   intro: ['തീർച്ചയായും! വിവരങ്ങൾ ഇതാ 👇', 'ഇതാ 😊'],
+  menu_empty: 'പ്രോഡക്റ്റ് ലിസ്റ്റ് അപ്ഡേറ്റ് ചെയ്യുകയാണ്. ഞങ്ങളുടെ ടീം ഉടൻ സഹായിക്കും 🙏',
   hello: ['നമസ്കാരം {{name}}! 😊'],
   want_order: 'ഓർഡർ ചെയ്യണോ *{{product}}*?',
   ordered:
@@ -937,6 +1171,7 @@ const EN = {
   ...SMALL_TALK,
   ...AUTO,
   intro: ['Sure! Here are the details 😊', 'Of course! Sharing the details now 👇', 'Here you go 😊'],
+  menu_empty: 'Our product list is being updated. A team member will help you shortly 🙏',
   hello: ['{{greeting}} {{name}}! 😊', 'Hi {{name}}! 👋', 'Hello {{name}} 😊'],
   want_order: 'Would you like to order *{{product}}*?',
   ordered:
@@ -954,12 +1189,151 @@ const EN = {
   more_rows: 'More products ▶',
   topics: {},
 };
-const L = (c) => (c._lang === 'ml' ? ML : EN);
-const V = (c, key) => [].concat(L(c)[key] || EN[key]).join('\n---\n');
-// a setting with an optional Malayalam version (e.g. welcome_text / welcome_text_ml)
-const S = (ws, c, key) => (c._lang === 'ml' && ws.get(key + '_ml')) || ws.get(key);
+// Manglish: Malayalam written in English letters
+const MG = {
+  greeting: ['Namaskaram {{name}}! 😊 Enthu sahayam venam?', 'Hai {{name}}! 👋 Enthaanu nokkunnath?'],
+  thanks: ['Santhosham {{name}}! 😊', 'Eppozhum swagatham 🙏 Vere enthenkilum venamenkil parayoo.'],
+  bye: ['Shari {{name}}, nalla oru divasam aashamsikkunnu! 👋', 'Veendum kaanam 😊 Eppo venamenkilum message cheyyoo.'],
+  howareyou: ['Sukhamaanu, chodichathinu nanni! 😊 Enthu sahayam venam?'],
+  bot: [
+    'Njan {{persona}}, {{business}}-nte virtual assistant aanu 🤖 Mikka chodyangalkkum udane marupadi tharaam — oru aalumaayi samsarikkanamenkil *agent* ennu type cheyyoo.',
+  ],
+  yes: ['👍 Shari! Vere enthenkilum sahayam veno?', 'Okay 😊 Vere enthenkilum venamenkil parayoo.'],
+  no: ['Kuzhappamilla! 😊 Vere enthenkilum kaananamenkil parayoo.'],
+  ask_which: ['Theerchayaayum! Ethu product-ine kurichaanu chodikkunnath? 😊'],
+  check_later: ['Nalla chodyam! *{{product}}*-nte {{topic}} check cheythu udane marupadi tharaam 🙏'],
+  check_later_general: ['Athu check cheythu udane marupadi tharaam 🙏'],
+  price: ['*{{product}}*-nte vila {{price}} aanu 😊', '*{{product}}* — {{price}} maathram 😊'],
+  stock: ['Undu, *{{product}}* stock-il undu ✅'],
+  order_q: ['Order cheyyatte? 😊', 'Onnu book cheyyatte?'],
+  intro: ['Theerchayaayum! Details ithaa 👇', 'Ithaa 😊'],
+  menu_empty: 'Product list update cheyyukayaanu. Njangalude team udane sahaayikkum 🙏',
+  hello: ['Namaskaram {{name}}! 😊'],
+  want_order: '*{{product}}* order cheyyano?',
+  ordered:
+    'Nalla choice 🎉 *{{product}}*-nu ulla order note cheythu. Vila, delivery, payment ellaam njangalude team udane ivide confirm cheyyum 🙏',
+  which_one: 'Kurachu products kandu 😊 Ethaanu vendath?',
+  unavailable: 'Kshamikkanam, aa product ippol available alla 🙏',
+  b_order: '✅ Order cheyyam',
+  b_more: '🛍️ Kooduthal',
+  b_agent: '👤 Samsarikkam',
+  b_details: '📷 Details',
+  b_view: '🛍️ Products',
+  list_button: 'Products',
+  choose: 'Thiranjedukkoo',
+  which: 'Ethaanu?',
+  more_rows: 'Kooduthal ▶',
+  topics: {
+    price: 'vila',
+    stock: 'stock',
+    size: 'size',
+    colour: 'colours',
+    material: 'material',
+    discount: 'offer',
+    delivery: 'delivery',
+    payment: 'payment',
+    returns: 'return',
+  },
+};
 
-module.exports = { L, V, S };
+const HI = {
+  greeting: ['नमस्ते {{name}}! 😊 बताइए, आपको क्या चाहिए?', 'हाय {{name}}! 👋 आज आप क्या ढूँढ रहे हैं?'],
+  thanks: ['आपका स्वागत है, {{name}}! 😊', 'खुशी हुई! 🙏 कुछ और चाहिए तो बताइए।'],
+  bye: ['अलविदा {{name}}, आपका दिन शुभ हो! 👋', 'ध्यान रखिए! कभी भी मैसेज कीजिए 😊'],
+  howareyou: ['मैं बढ़िया हूँ, पूछने के लिए धन्यवाद! 😊 बताइए, क्या मदद चाहिए?'],
+  bot: [
+    'मैं {{persona}} हूँ — {{business}} का वर्चुअल असिस्टेंट 🤖 ज़्यादातर सवालों के जवाब यहीं तुरंत मिल जाएँगे। किसी व्यक्ति से बात करनी हो तो *agent* लिखिए।',
+  ],
+  yes: ['👍 बढ़िया! और कुछ मदद चाहिए?', 'ठीक है 😊 कुछ और चाहिए तो बताइए।'],
+  no: ['कोई बात नहीं! 😊 कुछ और देखना हो तो बताइए।'],
+  ask_which: ['ज़रूर! आप किस प्रोडक्ट के बारे में पूछ रहे हैं? 😊'],
+  check_later: ['अच्छा सवाल! *{{product}}* के {{topic}} के बारे में चेक करके अभी बताते हैं 🙏'],
+  check_later_general: ['यह चेक करके जल्द ही बताते हैं 🙏'],
+  price: ['*{{product}}* की कीमत {{price}} है 😊', '*{{product}}* — सिर्फ़ {{price}} 😊'],
+  stock: ['हाँ, *{{product}}* स्टॉक में है ✅'],
+  order_q: ['क्या आप ऑर्डर करना चाहेंगे? 😊', 'आपके लिए एक बुक कर दें?'],
+  intro: ['ज़रूर! ये रहीं डिटेल्स 👇', 'ये लीजिए 😊'],
+  menu_empty: 'प्रोडक्ट लिस्ट अपडेट हो रही है। हमारी टीम जल्द ही आपकी मदद करेगी 🙏',
+  hello: ['नमस्ते {{name}}! 😊'],
+  want_order: 'क्या आप *{{product}}* ऑर्डर करना चाहेंगे?',
+  ordered:
+    'बढ़िया चुनाव 🎉 *{{product}}* का आपका ऑर्डर नोट कर लिया है। कीमत, डिलीवरी और पेमेंट हमारी टीम जल्द ही यहीं कन्फ़र्म करेगी 🙏',
+  which_one: 'इसके लिए कुछ प्रोडक्ट मिले 😊 आप कौन-सा चाहते हैं?',
+  unavailable: 'माफ़ कीजिए, यह प्रोडक्ट अभी उपलब्ध नहीं है 🙏',
+  b_order: '✅ ऑर्डर करें',
+  b_more: '🛍️ और प्रोडक्ट',
+  b_agent: '👤 बात करें',
+  b_details: '📷 डिटेल्स',
+  b_view: '🛍️ प्रोडक्ट देखें',
+  list_button: 'प्रोडक्ट देखें',
+  choose: 'चुनें',
+  which: 'कौन-सा?',
+  more_rows: 'और प्रोडक्ट ▶',
+  topics: {
+    price: 'कीमत',
+    stock: 'उपलब्धता',
+    size: 'साइज़',
+    colour: 'रंग',
+    material: 'मटीरियल',
+    discount: 'ऑफ़र',
+    delivery: 'डिलीवरी',
+    payment: 'पेमेंट',
+    returns: 'रिटर्न',
+  },
+};
+
+const AR = {
+  greeting: ['مرحباً {{name}}! 😊 كيف يمكنني مساعدتك اليوم؟', 'أهلاً {{name}}! 👋 عن ماذا تبحث اليوم؟'],
+  thanks: ['العفو يا {{name}}! 😊', 'بكل سرور! 🙏 أخبرني إذا احتجت أي شيء آخر.'],
+  bye: ['مع السلامة يا {{name}}، نتمنى لك يوماً سعيداً! 👋', 'في أمان الله! راسلنا في أي وقت 😊'],
+  howareyou: ['أنا بخير، شكراً لسؤالك! 😊 كيف يمكنني مساعدتك؟'],
+  bot: [
+    'أنا {{persona}}، المساعد الافتراضي لـ {{business}} 🤖 أستطيع الإجابة عن معظم الأسئلة فوراً — وإذا أردت التحدث مع شخص، اكتب *agent* وسيرد عليك فريقنا هنا.',
+  ],
+  yes: ['👍 رائع! هل يمكنني مساعدتك في شيء آخر؟', 'ممتاز 😊 أخبرني إذا احتجت أي شيء آخر.'],
+  no: ['لا مشكلة! 😊 أخبرني إذا أردت رؤية أي شيء آخر.'],
+  ask_which: ['بالتأكيد! عن أي منتج تسأل؟ 😊'],
+  check_later: ['سؤال جيد! سأتحقق من {{topic}} لـ *{{product}}* وأرد عليك قريباً 🙏'],
+  check_later_general: ['سأتحقق من ذلك وأرد عليك قريباً 🙏'],
+  price: ['سعر *{{product}}* هو {{price}} 😊', '*{{product}}* — {{price}} فقط 😊'],
+  stock: ['نعم، *{{product}}* متوفر ✅'],
+  order_q: ['هل تود أن تطلبه؟ 😊', 'هل أحجز لك واحداً؟'],
+  intro: ['بالتأكيد! إليك التفاصيل 👇', 'تفضل 😊'],
+  menu_empty: 'قائمة المنتجات قيد التحديث. سيساعدك أحد أعضاء فريقنا قريباً 🙏',
+  hello: ['مرحباً {{name}}! 😊'],
+  want_order: 'هل تود طلب *{{product}}*؟',
+  ordered: 'اختيار رائع 🎉 سجلت طلبك لـ *{{product}}*. سيؤكد فريقنا السعر والتوصيل والدفع معك هنا قريباً 🙏',
+  which_one: 'وجدت عدة منتجات 😊 أيها تقصد؟',
+  unavailable: 'عذراً، هذا المنتج غير متوفر حالياً 🙏',
+  b_order: '✅ اطلب الآن',
+  b_more: '🛍️ منتجات أخرى',
+  b_agent: '👤 تحدث مع موظف',
+  b_details: '📷 التفاصيل',
+  b_view: '🛍️ عرض المنتجات',
+  list_button: 'عرض المنتجات',
+  choose: 'اختر',
+  which: 'أيها؟',
+  more_rows: 'المزيد ▶',
+  topics: {
+    price: 'السعر',
+    stock: 'التوفر',
+    size: 'المقاسات',
+    colour: 'الألوان',
+    material: 'الخامة',
+    discount: 'العروض',
+    delivery: 'التوصيل',
+    payment: 'الدفع',
+    returns: 'الإرجاع',
+  },
+};
+
+const BANKS = { en: EN, ml: ML, mg: MG, hi: HI, ar: AR };
+const L = (c) => BANKS[c._lang] || EN;
+const V = (c, key) => [].concat(L(c)[key] || EN[key]).join('\n---\n');
+// A setting with a version per language (welcome_text, welcome_text_ml, welcome_text_hi …)
+const S = (ws, c, key) => pick(c._lang || 'en', (l) => ws.get(l === 'en' ? key : `${key}_${l}`));
+
+module.exports = { L, V, S, BANKS };
 
 };
 defs["engine"] = function (module, exports, require) {
@@ -969,6 +1343,7 @@ defs["engine"] = function (module, exports, require) {
 const messenger = require('../whatsapp/messenger');
 const wa = require('../whatsapp/cloud-api');
 const nlu = require('./nlu');
+const languages = require('./languages');
 const { sleep, nowIso } = require('../util');
 
 const queues = new Map(); // one customer at a time, so replies never get mixed up
@@ -1001,8 +1376,9 @@ function greetingWord(ws) {
   }
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
+const LOCAL_GREETING = { ml: 'നമസ്കാരം', mg: 'Namaskaram', hi: 'नमस्ते', ar: 'مرحباً' };
 function greetingFor(ws, c) {
-  return c && c._lang === 'ml' ? 'നമസ്കാരം' : greetingWord(ws);
+  return (c && LOCAL_GREETING[c._lang]) || greetingWord(ws);
 }
 function fill(ws, text, c, extra = {}) {
   const name = (c.name || c.profile_name || '').split(' ')[0];
@@ -1133,10 +1509,7 @@ async function sendMenu(ws, c, page = 1, intro) {
   if (!all.length)
     return say(ws, c, {
       type: 'text',
-      text:
-        c._lang === 'ml'
-          ? 'പ്രോഡക്റ്റ് ലിസ്റ്റ് അപ്ഡേറ്റ് ചെയ്യുകയാണ്. ഞങ്ങളുടെ ടീം ഉടൻ സഹായിക്കും 🙏'
-          : 'Our product list is being updated. A team member will help you shortly 🙏',
+      text: L(c).menu_empty,
     });
   const per = 9;
   const rows = all.slice((page - 1) * per, page * per).map((p) => {
@@ -1184,7 +1557,7 @@ async function order(ws, c, id) {
 
 /** Send a saved answer (text and/or voice note). */
 async function sendAnswer(ws, c, ans, extra) {
-  const text = (c._lang === 'ml' && ans.text_ml) || ans.text || ans.text_ml;
+  const text = languages.answerText(ans, c._lang);
   if (text) await say(ws, c, { type: 'text', text }, extra);
   if (ans.voice) await say(ws, c, { type: 'audio', file: ans.voice });
   if (ans.image) await say(ws, c, { type: 'image', file: ans.image });
@@ -1197,7 +1570,7 @@ async function answerProduct(ws, c, p, intent) {
     price: p.price || '',
     topic: L(c).topics[intent] || (nlu.INTENTS[intent] || {}).label?.toLowerCase() || '',
   };
-  const own = (p.answers || []).find((a) => a.intent === intent && (a.text || a.text_ml || a.voice || a.image));
+  const own = (p.answers || []).find((a) => a.intent === intent && languages.hasContent(a));
   if (own) {
     await sendAnswer(ws, c, own, extra);
     return true;
@@ -1234,8 +1607,7 @@ async function answerProduct(ws, c, p, intent) {
   return true;
 }
 
-const globalAnswer = (ws, intent) =>
-  (ws.faq || []).find((f) => f.intent === intent && (f.text || f.text_ml || f.voice || f.image));
+const globalAnswer = (ws, intent) => (ws.faq || []).find((f) => f.intent === intent && languages.hasContent(f));
 
 // ---------- custom flows (your own rules) ----------
 async function runActions(ws, c, actions) {
@@ -1311,12 +1683,7 @@ function ruleMatches(r, a, raw, btn, first) {
 // ---------- the conversation ----------
 async function converse(ws, c, raw, button, first) {
   const a = nlu.analyse(raw);
-  const pref = ws.get('reply_language') || 'auto';
-  if (pref === 'auto') {
-    if (raw && !button)
-      c._lang = nlu.detectLang(raw) === 'ml' ? 'ml' : c.lang === 'ml' && !/[a-z]{3}/i.test(raw) ? 'ml' : 'en';
-    else c._lang = c.lang || 'en';
-  } else c._lang = pref;
+  c._lang = languages.choose(ws, c, raw, button);
   if (c.lang !== c._lang) {
     c.lang = c._lang;
     if (!c.sim) ws.save('contacts');
@@ -1559,5 +1926,5 @@ async function simulate(ws, c, { text = '', button = null }) {
 module.exports = { handle, simulate, sendProduct };
 
 };
-  window.CRM = { bot: req('engine'), nlu: req('nlu'), DEFAULTS: {"phone_number_id":"","waba_id":"","access_token":"","app_secret":"","verify_token":"","display_phone":"","coexistence":"0","phone_reply_pause_min":"120","graph_version":"v25.0","business_name":"My Business","bot_enabled":"1","welcome_enabled":"1","welcome_text":"{{greeting}} {{name}}! 👋 Welcome to *{{business}}*.\nAsk me anything about our products — price, sizes, delivery — or tap *View products* below 😊","fallback_enabled":"1","fallback_text":"Sorry, I didn't quite get that 🙈\nYou can type a product name, ask about price or delivery, or tap below.","fallback_cooldown_min":"10","handoff_keywords":"agent, human, person, call me, support","handoff_text":"Thanks! A team member will reply to you here shortly. 🙏","menu_keywords":"menu, products, catalog, catalogue, list, price list, hi, hello","menu_header":"Our products","menu_body":"Choose a product to get full details, photos and a voice note.","optout_keywords":"stop, unsubscribe, നിർത്തുക","optout_text":"You're unsubscribed and won't get automatic messages. Reply START anytime to resume.","optin_keywords":"start, subscribe","optin_text":"Welcome back! You'll get replies again. Type *menu* to see products.","max_bot_msgs_per_min":"10","reply_language":"auto","welcome_text_ml":"നമസ്കാരം {{name}}! 👋 *{{business}}*-ലേക്ക് സ്വാഗതം.\nഏത് പ്രോഡക്റ്റിനെക്കുറിച്ചും ചോദിക്കാം — വില, സൈസ്, ഡെലിവറി — അല്ലെങ്കിൽ താഴെ *പ്രോഡക്റ്റുകൾ* ടാപ്പ് ചെയ്യൂ 😊","fallback_text_ml":"ക്ഷമിക്കണം, മനസ്സിലായില്ല 🙈\nഒരു പ്രോഡക്റ്റിന്റെ പേര് ടൈപ്പ് ചെയ്യൂ, അല്ലെങ്കിൽ വില / ഡെലിവറി ചോദിക്കൂ.","handoff_text_ml":"നന്ദി! ഞങ്ങളുടെ ടീമിലെ ഒരാൾ ഉടൻ ഇവിടെ മറുപടി തരും 🙏","menu_header_ml":"ഞങ്ങളുടെ പ്രോഡക്റ്റുകൾ","menu_body_ml":"ഒരു പ്രോഡക്റ്റ് തിരഞ്ഞെടുക്കൂ — ഫോട്ടോയും വിവരങ്ങളും വോയ്സ് നോട്ടും ലഭിക്കും.","optout_text_ml":"നിങ്ങളെ അൺസബ്സ്ക്രൈബ് ചെയ്തു. ഇനി ഓട്ടോമാറ്റിക് മെസ്സേജുകൾ വരില്ല. വീണ്ടും തുടങ്ങാൻ START എന്ന് അയക്കൂ.","human_mode":"1","typing_indicator":"1","typing_min_ms":"1200","typing_max_ms":"6000","persona_name":"","timezone":"Asia/Kolkata","send_delay_ms":"900","mark_as_read":"1"}, intents: {"price":{"label":"Price","product":true,"chat":false,"words":["price","prices","cost","rate","rates","how much","kitna","kitne","kitni","kitne ka","kitne ki","kya rate","daam","dam","mrp","charges","charge","rupees","amount","pricing","kimat","keemat","price kya","വില","എത്രയാ","എത്ര രൂപ","എത്ര ആണ്","റേറ്റ്","വിലയെന്ത്","വിലയെത്ര","vila","ethrayanu","ethra aanu","ethra roopa","rate entha","vila entha","vilayenthu","ethra roopa"]},"stock":{"label":"Availability","product":true,"chat":false,"words":["available","availability","in stock","stock","milega","milegi","mil jayega","do you have","have it","still there","sold out","hai kya","ഉണ്ടോ","സ്റ്റോക്ക്","കിട്ടുമോ","ലഭ്യമാണോ","ലഭിക്കുമോ","undo","stock undo","kittumo","kittuo","kittum","labhyamano"]},"size":{"label":"Size / measurements","product":true,"chat":false,"words":["size","sizes","measurement","measurements","length","width","height","fit","fitting","dimension","dimensions","inch","inches","cm","xl","xxl","weight","kitna bada","naap","സൈസ്","വലിപ്പം","അളവ്","നീളം","valippam","alavu","neelam","size entha"]},"colour":{"label":"Colours","product":true,"chat":false,"words":["colour","color","colours","colors","shade","shades","rang","other colour","other color","which colours","which colors","നിറം","നിറങ്ങൾ","കളർ","കളറുകൾ","niram","nirangal","colour undo","color undo"]},"material":{"label":"Material / quality","product":true,"chat":false,"words":["material","fabric","quality","made of","made from","kapda","original","genuine","durable","മെറ്റീരിയൽ","ക്വാളിറ്റി","തുണി","ഗുണനിലവാരം","ഒറിജിനൽ","thuni","quality engane","original ano"]},"discount":{"label":"Discount / offer","product":true,"chat":false,"words":["discount","offer","offers","sale","less","kam","best price","final price","last price","deal","coupon","kuch kam","thoda kam","bargain","കുറവ്","കുറച്ച്","ഡിസ്കൗണ്ട്","ഓഫർ","kuravu","kurachu","kurachu tharumo","offer undo","discount undo"]},"media":{"label":"Photos / details","product":true,"chat":false,"words":["photo","photos","pic","pics","picture","pictures","image","images","video","videos","show me","dikhao","dikha do","details","detail","more info","information","tell me about","catalogue of","ഫോട്ടോ","ചിത്രം","വീഡിയോ","കാണിക്കൂ","കാണിക്കാമോ","വിവരങ്ങൾ","ഡീറ്റെയിൽസ്","photo ayakku","kanikku","kanikkamo","video ayakku","details ayakku"]},"order":{"label":"Order / buy","product":true,"chat":false,"words":["order","buy","book","purchase","want to buy","i want","i will take","lena hai","chahiye","confirm order","place order","kharidna","ഓർഡർ","വാങ്ങണം","വാങ്ങാം","വേണം","ബുക്ക്","venam","vanganam","vangam","order cheyyanam","book cheyyu"]},"delivery":{"label":"Delivery","product":false,"chat":false,"words":["delivery","deliver","shipping","ship","courier","dispatch","kab tak","how many days","when will i get","reach","pincode","pin code","kab milega","delivery charge","ഡെലിവറി","എത്ര ദിവസം","എപ്പോൾ കിട്ടും","എപ്പോ കിട്ടും","കൊറിയർ","അയക്കുമോ","eppo kittum","eppol kittum","ethra divasam","ayakkumo","delivery undo"]},"payment":{"label":"Payment","product":false,"chat":false,"words":["payment","pay","upi","gpay","google pay","phonepe","paytm","card","bank transfer","cod","cash on delivery","emi","qr code","account number","പേയ്മെന്റ്","പണം","ഗൂഗിൾ പേ","യുപിഐ","ക്യാഷ് ഓൺ ഡെലിവറി","gpay undo","cash on delivery undo","payment engane"]},"returns":{"label":"Returns / warranty","product":false,"chat":false,"words":["return","returns","exchange","refund","replace","replacement","warranty","guarantee","damaged","broken","റിട്ടേൺ","മാറ്റി തരുമോ","എക്സ്ചേഞ്ച്","വാറന്റി","ഗ്യാരന്റി","maatti tharumo","mati tharumo","return undo","warranty undo"]},"location":{"label":"Address / location","product":false,"chat":false,"words":["address","location","where are you","shop address","store address","visit","kaha","kahan","map","directions","where is your shop","സ്ഥലം","അഡ്രസ്","വിലാസം","എവിടെ","ഷോപ്പ് എവിടെ","evide","evideya","sthalam","shop evide","location ayakku"]},"hours":{"label":"Opening hours","product":false,"chat":false,"words":["timing","timings","open","opening","closing","hours","working hours","kab khulta","what time","sunday","holiday","സമയം","എപ്പോൾ തുറക്കും","ഞായർ","ഞായറാഴ്ച","samayam","eppo thurakkum","eppol thurakkum","sunday open ano"]},"greeting":{"label":"Greeting","product":false,"chat":true,"words":["hi","hello","hey","hii","hiii","hlo","helo","namaste","namaskar","good morning","good afternoon","good evening","gm","yo","hey there","salaam","sat sri akal","vanakkam","നമസ്കാരം","ഹായ്","ഹലോ","namaskaram"]},"thanks":{"label":"Thanks","product":false,"chat":true,"words":["thanks","thank you","thank u","thx","ty","tnx","shukriya","dhanyavad","dhanyawad","thanku","thankyou","നന്ദി","താങ്ക്സ്","വളരെ നന്ദി","nanni","valare nanni"]},"bye":{"label":"Goodbye","product":false,"chat":true,"words":["bye","goodbye","see you","ok bye","tc","take care","good night","gn","alvida","ബൈ","പിന്നെ കാണാം","pinne kanam"]},"howareyou":{"label":"How are you","product":false,"chat":true,"words":["how are you","how r u","how are u","kaise ho","kaise hain","kya haal","whats up","sup","സുഖമാണോ","സുഖമല്ലേ","സുഖം","sukhamano","sugamano","sukhamalle","enthokke und"]},"bot":{"label":"Are you a bot?","product":false,"chat":true,"words":["are you a bot","are you bot","is this a bot","robot","are you human","real person","automated","are you real","bot hai","machine","ബോട്ട് ആണോ","മനുഷ്യൻ ആണോ","bot ano","manushyan ano","aalano"]},"yes":{"label":"Yes","product":false,"chat":true,"words":["yes","yeah","yep","yup","haan","han","ha","ji","haan ji","ji haan","sure","yes please","pakka","confirm","book it","yes order","അതെ","ഉവ്വ്","ആം","വേണം","athe","uvvu","aam","venam"]},"ok":{"label":"OK","product":false,"chat":true,"words":["ok","okay","k","kk","ok done","done","theek hai","thik hai","chalega","fine","alright","cool","great","nice","good","hmm","hm","ശരി","ഓക്കെ","ഓക്കേ","shari","sheri","seri"]},"no":{"label":"No","product":false,"chat":true,"words":["no","nope","nahi","nahin","not now","na","no thanks","nhi","ഇല്ല","വേണ്ട","illa","venda","vendaa"]},"agent":{"label":"Talk to a person","product":false,"chat":false,"words":["agent","human","person","call me","customer care","support","talk to someone","representative","manager","owner","baat karni hai","call karo","ആളെ","വിളിക്കൂ","വിളിക്കാമോ","സംസാരിക്കണം","കസ്റ്റമർ കെയർ","vilikku","vilikkamo","samsarikkanam"]}} };
+  window.CRM = { bot: req('engine'), nlu: req('nlu'), DEFAULTS: {"phone_number_id":"","waba_id":"","access_token":"","app_secret":"","verify_token":"","display_phone":"","coexistence":"0","phone_reply_pause_min":"120","graph_version":"v25.0","business_name":"My Business","bot_enabled":"1","welcome_enabled":"1","welcome_text":"{{greeting}} {{name}}! 👋 Welcome to *{{business}}*.\nAsk me anything about our products — price, sizes, delivery — or tap *View products* below 😊","fallback_enabled":"1","fallback_text":"Sorry, I didn't quite get that 🙈\nYou can type a product name, ask about price or delivery, or tap below.","fallback_cooldown_min":"10","handoff_keywords":"agent, human, person, call me, support","handoff_text":"Thanks! A team member will reply to you here shortly. 🙏","menu_keywords":"menu, products, catalog, catalogue, list, price list, hi, hello","menu_header":"Our products","menu_body":"Choose a product to get full details, photos and a voice note.","optout_keywords":"stop, unsubscribe, നിർത്തുക, बंद करो, ايقاف","optout_text":"You're unsubscribed and won't get automatic messages. Reply START anytime to resume.","optin_keywords":"start, subscribe","optin_text":"Welcome back! You'll get replies again. Type *menu* to see products.","max_bot_msgs_per_min":"10","languages":"en,ml,mg","default_language":"en","reply_language":"auto","welcome_text_ml":"നമസ്കാരം {{name}}! 👋 *{{business}}*-ലേക്ക് സ്വാഗതം.\nഏത് പ്രോഡക്റ്റിനെക്കുറിച്ചും ചോദിക്കാം — വില, സൈസ്, ഡെലിവറി — അല്ലെങ്കിൽ താഴെ *പ്രോഡക്റ്റുകൾ* ടാപ്പ് ചെയ്യൂ 😊","fallback_text_ml":"ക്ഷമിക്കണം, മനസ്സിലായില്ല 🙈\nഒരു പ്രോഡക്റ്റിന്റെ പേര് ടൈപ്പ് ചെയ്യൂ, അല്ലെങ്കിൽ വില / ഡെലിവറി ചോദിക്കൂ.","handoff_text_ml":"നന്ദി! ഞങ്ങളുടെ ടീമിലെ ഒരാൾ ഉടൻ ഇവിടെ മറുപടി തരും 🙏","menu_header_ml":"ഞങ്ങളുടെ പ്രോഡക്റ്റുകൾ","menu_body_ml":"ഒരു പ്രോഡക്റ്റ് തിരഞ്ഞെടുക്കൂ — ഫോട്ടോയും വിവരങ്ങളും വോയ്സ് നോട്ടും ലഭിക്കും.","optout_text_ml":"നിങ്ങളെ അൺസബ്സ്ക്രൈബ് ചെയ്തു. ഇനി ഓട്ടോമാറ്റിക് മെസ്സേജുകൾ വരില്ല. വീണ്ടും തുടങ്ങാൻ START എന്ന് അയക്കൂ.","human_mode":"1","typing_indicator":"1","typing_min_ms":"1200","typing_max_ms":"6000","persona_name":"","timezone":"Asia/Kolkata","send_delay_ms":"900","mark_as_read":"1","welcome_text_mg":"Namaskaram {{name}}! 👋 *{{business}}*-ilekku swagatham.\nEthu product-ine kurichum chodikkaam — vila, size, delivery — allenkil thaazhe *Products* tap cheyyoo 😊","welcome_text_hi":"नमस्ते {{name}}! 👋 *{{business}}* में आपका स्वागत है।\nकिसी भी प्रोडक्ट के बारे में पूछिए — कीमत, साइज़, डिलीवरी — या नीचे *प्रोडक्ट देखें* पर टैप कीजिए 😊","welcome_text_ar":"مرحباً {{name}}! 👋 أهلاً بك في *{{business}}*.\nاسألني عن أي منتج — السعر، المقاسات، التوصيل — أو اضغط على *عرض المنتجات* بالأسفل 😊","fallback_text_mg":"Kshamikkanam, manassilaayilla 🙈\nOru product-nte peru type cheyyoo, allenkil vila / delivery chodikkoo.","fallback_text_hi":"माफ़ कीजिए, बात समझ नहीं आई 🙈\nप्रोडक्ट का नाम लिखिए, कीमत या डिलीवरी के बारे में पूछिए, या नीचे टैप कीजिए।","fallback_text_ar":"عذراً، لم أفهم ذلك تماماً 🙈\nاكتب اسم المنتج، أو اسأل عن السعر أو التوصيل، أو اضغط بالأسفل.","handoff_text_mg":"Nanni! Njangalude team-ile oraal udane ivide marupadi tharum 🙏","handoff_text_hi":"धन्यवाद! हमारी टीम का कोई सदस्य जल्द ही यहीं जवाब देगा 🙏","handoff_text_ar":"شكراً لك! سيرد عليك أحد أعضاء فريقنا هنا قريباً 🙏","menu_header_mg":"Njangalude products","menu_header_hi":"हमारे प्रोडक्ट","menu_header_ar":"منتجاتنا","menu_body_mg":"Oru product thiranjedukkoo — photo, details, voice note ellaam kittum.","menu_body_hi":"कोई प्रोडक्ट चुनिए — फ़ोटो, डिटेल्स और वॉइस नोट मिलेंगे।","menu_body_ar":"اختر منتجاً لتحصل على التفاصيل الكاملة والصور ورسالة صوتية.","optout_text_mg":"Ningale unsubscribe cheythu. Ini automatic messages varilla. Veendum thudangaan START ennu ayakkoo.","optout_text_hi":"आपको अनसब्सक्राइब कर दिया गया है, अब ऑटोमैटिक मैसेज नहीं आएँगे। दोबारा शुरू करने के लिए START भेजिए।","optout_text_ar":"تم إلغاء اشتراكك ولن تصلك رسائل تلقائية. أرسل START في أي وقت للعودة.","optin_text_ml":"വീണ്ടും സ്വാഗതം! ഇനി മറുപടികൾ ലഭിക്കും. പ്രോഡക്റ്റുകൾ കാണാൻ *menu* എന്ന് ടൈപ്പ് ചെയ്യൂ.","optin_text_mg":"Thirike swagatham! Ini marupadikal kittum. Products kaanaan *menu* ennu type cheyyoo.","optin_text_hi":"फिर से स्वागत है! अब आपको जवाब मिलेंगे। प्रोडक्ट देखने के लिए *menu* लिखिए।","optin_text_ar":"أهلاً بعودتك! ستصلك الردود مجدداً. اكتب *menu* لعرض المنتجات."}, intents: {"price":{"label":"Price","product":true,"chat":false,"words":["price","prices","cost","rate","rates","how much","kitna","kitne","kitni","kitne ka","kitne ki","kya rate","daam","dam","mrp","charges","charge","rupees","amount","pricing","kimat","keemat","price kya","വില","എത്രയാ","എത്ര രൂപ","എത്ര ആണ്","റേറ്റ്","വിലയെന്ത്","വിലയെത്ര","vila","ethrayanu","ethra aanu","ethra roopa","rate entha","vila entha","vilayenthu","ethra roopa","कीमत","दाम","कितने का","कितने की","कितना","रेट","प्राइस","मूल्य","سعر","بكم","كم سعر","كم الثمن","ثمن","قيمه","تكلفه"]},"stock":{"label":"Availability","product":true,"chat":false,"words":["available","availability","in stock","stock","milega","milegi","mil jayega","do you have","have it","still there","sold out","hai kya","ഉണ്ടോ","സ്റ്റോക്ക്","കിട്ടുമോ","ലഭ്യമാണോ","ലഭിക്കുമോ","undo","stock undo","kittumo","kittuo","kittum","labhyamano","उपलब्ध","स्टॉक","मिलेगा","मिलेगी","है क्या","मौजूद","متوفر","موجود","متاح","عندكم","يوجد"]},"size":{"label":"Size / measurements","product":true,"chat":false,"words":["size","sizes","measurement","measurements","length","width","height","fit","fitting","dimension","dimensions","inch","inches","cm","xl","xxl","weight","kitna bada","naap","സൈസ്","വലിപ്പം","അളവ്","നീളം","valippam","alavu","neelam","size entha","साइज़","साइज","नाप","माप","مقاس","مقاسات","حجم","قياس"]},"colour":{"label":"Colours","product":true,"chat":false,"words":["colour","color","colours","colors","shade","shades","rang","other colour","other color","which colours","which colors","നിറം","നിറങ്ങൾ","കളർ","കളറുകൾ","niram","nirangal","colour undo","color undo","रंग","कलर","لون","الوان"]},"material":{"label":"Material / quality","product":true,"chat":false,"words":["material","fabric","quality","made of","made from","kapda","original","genuine","durable","മെറ്റീരിയൽ","ക്വാളിറ്റി","തുണി","ഗുണനിലവാരം","ഒറിജിനൽ","thuni","quality engane","original ano","कपड़ा","मटीरियल","फैब्रिक","خامه","قماش","ماده"]},"discount":{"label":"Discount / offer","product":true,"chat":false,"words":["discount","offer","offers","sale","less","kam","best price","final price","last price","deal","coupon","kuch kam","thoda kam","bargain","കുറവ്","കുറച്ച്","ഡിസ്കൗണ്ട്","ഓഫർ","kuravu","kurachu","kurachu tharumo","offer undo","discount undo","छूट","डिस्काउंट","ऑफ़र","ऑफर","सेल","خصم","تخفيض","عرض","عروض","تخفيضات"]},"media":{"label":"Photos / details","product":true,"chat":false,"words":["photo","photos","pic","pics","picture","pictures","image","images","video","videos","show me","dikhao","dikha do","details","detail","more info","information","tell me about","catalogue of","ഫോട്ടോ","ചിത്രം","വീഡിയോ","കാണിക്കൂ","കാണിക്കാമോ","വിവരങ്ങൾ","ഡീറ്റെയിൽസ്","photo ayakku","kanikku","kanikkamo","video ayakku","details ayakku","फोटो","फ़ोटो","तस्वीर","वीडियो","दिखाओ","दिखाइए","صوره","صور","فيديو","ارني"]},"order":{"label":"Order / buy","product":true,"chat":false,"words":["order","buy","book","purchase","want to buy","i want","i will take","lena hai","chahiye","confirm order","place order","kharidna","ഓർഡർ","വാങ്ങണം","വാങ്ങാം","വേണം","ബുക്ക്","venam","vanganam","vangam","order cheyyanam","book cheyyu","ऑर्डर","खरीदना","लेना है","बुक करो","اطلب","طلب","اريد","شراء","اشتري","احجز"]},"delivery":{"label":"Delivery","product":false,"chat":false,"words":["delivery","deliver","shipping","ship","courier","dispatch","kab tak","how many days","when will i get","reach","pincode","pin code","kab milega","delivery charge","ഡെലിവറി","എത്ര ദിവസം","എപ്പോൾ കിട്ടും","എപ്പോ കിട്ടും","കൊറിയർ","അയക്കുമോ","eppo kittum","eppol kittum","ethra divasam","ayakkumo","delivery undo","डिलीवरी","कब तक","कब मिलेगा","शिपिंग","पहुंचेगा","पहुँचेगा","توصيل","شحن","متى يصل","يوصل"]},"payment":{"label":"Payment","product":false,"chat":false,"words":["payment","pay","upi","gpay","google pay","phonepe","paytm","card","bank transfer","cod","cash on delivery","emi","qr code","account number","പേയ്മെന്റ്","പണം","ഗൂഗിൾ പേ","യുപിഐ","ക്യാഷ് ഓൺ ഡെലിവറി","gpay undo","cash on delivery undo","payment engane","पेमेंट","भुगतान","कैश ऑन डिलीवरी","यूपीआई","دفع","الدفع عند الاستلام","تحويل","بطاقه","كاش"]},"returns":{"label":"Returns / warranty","product":false,"chat":false,"words":["return","returns","exchange","refund","replace","replacement","warranty","guarantee","damaged","broken","റിട്ടേൺ","മാറ്റി തരുമോ","എക്സ്ചേഞ്ച്","വാറന്റി","ഗ്യാരന്റി","maatti tharumo","mati tharumo","return undo","warranty undo","रिटर्न","वापस","वापसी","बदलना","एक्सचेंज","ارجاع","استرجاع","استبدال","تبديل"]},"location":{"label":"Address / location","product":false,"chat":false,"words":["address","location","where are you","shop address","store address","visit","kaha","kahan","map","directions","where is your shop","സ്ഥലം","അഡ്രസ്","വിലാസം","എവിടെ","ഷോപ്പ് എവിടെ","evide","evideya","sthalam","shop evide","location ayakku","पता","कहाँ","कहां","दुकान","लोकेशन","عنوان","وين","اين","موقع","المحل"]},"hours":{"label":"Opening hours","product":false,"chat":false,"words":["timing","timings","open","opening","closing","hours","working hours","kab khulta","what time","sunday","holiday","സമയം","എപ്പോൾ തുറക്കും","ഞായർ","ഞായറാഴ്ച","samayam","eppo thurakkum","eppol thurakkum","sunday open ano","समय","कब खुलता","टाइमिंग","खुला","ساعات","الدوام","متى تفتحون","مفتوح","اوقات","مواعيد"]},"greeting":{"label":"Greeting","product":false,"chat":true,"words":["hi","hello","hey","hii","hiii","hlo","helo","namaste","namaskar","good morning","good afternoon","good evening","gm","yo","hey there","salaam","sat sri akal","vanakkam","നമസ്കാരം","ഹായ്","ഹലോ","namaskaram","नमस्ते","नमस्कार","हेलो","हाय","राम राम","مرحبا","السلام عليكم","اهلا","هلا","صباح الخير","مساء الخير"]},"thanks":{"label":"Thanks","product":false,"chat":true,"words":["thanks","thank you","thank u","thx","ty","tnx","shukriya","dhanyavad","dhanyawad","thanku","thankyou","നന്ദി","താങ്ക്സ്","വളരെ നന്ദി","nanni","valare nanni","धन्यवाद","शुक्रिया","थैंक्स","थैंक यू","شكرا","مشكور","يعطيك العافيه"]},"bye":{"label":"Goodbye","product":false,"chat":true,"words":["bye","goodbye","see you","ok bye","tc","take care","good night","gn","alvida","ബൈ","പിന്നെ കാണാം","pinne kanam","अलविदा","बाय","फिर मिलेंगे","مع السلامه","باي","وداعا"]},"howareyou":{"label":"How are you","product":false,"chat":true,"words":["how are you","how r u","how are u","kaise ho","kaise hain","kya haal","whats up","sup","സുഖമാണോ","സുഖമല്ലേ","സുഖം","sukhamano","sugamano","sukhamalle","enthokke und","कैसे हो","कैसे हैं","क्या हाल है","كيف حالك","كيفك","شلونك"]},"bot":{"label":"Are you a bot?","product":false,"chat":true,"words":["are you a bot","are you bot","is this a bot","robot","are you human","real person","automated","are you real","bot hai","machine","ബോട്ട് ആണോ","മനുഷ്യൻ ആണോ","bot ano","manushyan ano","aalano","बॉट","रोबोट","क्या आप इंसान","मशीन","روبوت","بوت","هل انت انسان"]},"yes":{"label":"Yes","product":false,"chat":true,"words":["yes","yeah","yep","yup","haan","han","ha","ji","haan ji","ji haan","sure","yes please","pakka","confirm","book it","yes order","അതെ","ഉവ്വ്","ആം","വേണം","athe","uvvu","aam","venam","हाँ","हां","जी हाँ","जी","ज़रूर","बिल्कुल","نعم","ايوه","اكيد","تمام"]},"ok":{"label":"OK","product":false,"chat":true,"words":["ok","okay","k","kk","ok done","done","theek hai","thik hai","chalega","fine","alright","cool","great","nice","good","hmm","hm","ശരി","ഓക്കെ","ഓക്കേ","shari","sheri","seri","ठीक है","ओके","अच्छा","حسنا","اوكي","ماشي","طيب"]},"no":{"label":"No","product":false,"chat":true,"words":["no","nope","nahi","nahin","not now","na","no thanks","nhi","ഇല്ല","വേണ്ട","illa","venda","vendaa","नहीं","नही","रहने दो","لا","لا شكرا","مو الحين"]},"agent":{"label":"Talk to a person","product":false,"chat":false,"words":["agent","human","person","call me","customer care","support","talk to someone","representative","manager","owner","baat karni hai","call karo","ആളെ","വിളിക്കൂ","വിളിക്കാമോ","സംസാരിക്കണം","കസ്റ്റമർ കെയർ","vilikku","vilikkamo","samsarikkanam","एजेंट","इंसान","व्यक्ति से बात","कॉल करो","बात करनी है","موظف","خدمه العملاء","اكلم شخص","اتصل بي","مدير"]}} };
 })();

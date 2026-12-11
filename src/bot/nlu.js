@@ -1,8 +1,10 @@
 // The bot's "understanding": finds which product a customer means (even with typos)
-// and what they are asking about (price, size, delivery…), in English, Hinglish, Malayalam and Manglish.
+// and what they are asking about (price, size, delivery…), in English, Hinglish, Malayalam, Manglish,
+// Hindi and Arabic.
 // Fully offline — no AI service needed.
 'use strict';
 const { norm } = require('../util');
+const languages = require('./languages');
 
 // What customers ask, and the words they use for it. Order matters for display only.
 const INTENTS = {
@@ -603,6 +605,10 @@ const INTENTS = {
   },
 };
 
+// Hindi (Devanagari) and Arabic words live in languages.js
+for (const [intent, words] of Object.entries(languages.WORDS))
+  if (INTENTS[intent]) INTENTS[intent].words.push(...words);
+
 // ---------- fuzzy word matching (handles small typos) ----------
 function editDistance(a, b, max = 2) {
   if (Math.abs(a.length - b.length) > max) return max + 1;
@@ -620,9 +626,17 @@ function editDistance(a, b, max = 2) {
   return prev[b.length];
 }
 const ML_RE = /[\u0D00-\u0D7F]/;
+const AR_RE = /[\u0600-\u06FF]/;
+const LATIN_RE = /^[a-z0-9]+$/;
 const wordMatch = (w, k) =>
   w === k ||
-  (!ML_RE.test(k) && k.length >= 5 && w.length >= 4 && editDistance(w, k, 1) <= 1) ||
+  (LATIN_RE.test(k) && k.length >= 5 && w.length >= 4 && editDistance(w, k, 1) <= 1) ||
+  // Arabic glues "the / and / with" to the front of a word (السعر, والسعر, بالسعر)
+  (AR_RE.test(k) &&
+    k.length >= 2 &&
+    w.length - k.length <= 3 &&
+    w.endsWith(k) &&
+    /^(ال|وال|بال|فال|لل|و|ب|ف|ل)$/.test(w.slice(0, w.length - k.length))) ||
   (k.length >= 4 && w === k + 's') ||
   // Malayalam joins words together (വില + എത്ര = വിലയെത്ര), so a word can start with the keyword
   (ML_RE.test(k) && k.length >= 2 && w.startsWith(k)) ||
@@ -631,8 +645,8 @@ const wordMatch = (w, k) =>
     /^(vila|ethra|kittu|venam|vanga|niram|evide|samaya|nanni|sukha|alavu|valipp)/.test(k) &&
     w.startsWith(k));
 
-/** 'ml' when the message is written in Malayalam script, otherwise 'en'. */
-const detectLang = (raw) => (ML_RE.test(String(raw || '')) ? 'ml' : 'en');
+/** Language of a message: en / ml / mg / hi / ar, or null when it gives no clue. */
+const detectLang = (raw) => languages.detect(raw);
 
 /** Does the (normalised) message contain this phrase? Single words allow 1 typo; phrases need each word in order. */
 function contains(text, tokens, phrase) {

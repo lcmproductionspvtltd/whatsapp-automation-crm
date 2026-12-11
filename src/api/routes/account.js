@@ -1,5 +1,6 @@
 // API: Login, sign-up and the current user.
 'use strict';
+const languages = require('../../bot/languages');
 const auth = require('../../auth');
 const { initWs } = require('../../workspace');
 const { platform } = require('../http');
@@ -10,6 +11,7 @@ module.exports = {
     allow_signup: auth.config().allow_signup,
     connected: ws ? ws.connected() : false,
     business_name: ws ? ws.get('business_name') : '',
+    languages: ws ? languages.enabled(ws) : ['en'],
     // public parts of the owner's Meta app, so the Connect page can show Meta's one-click signup
     meta:
       platform().app_id && platform().config_id

@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const store = require('./store');
+const { TEXT_DEFAULTS } = require('./bot/languages');
 
 const DEFAULTS = {
   phone_number_id: '',
@@ -30,12 +31,14 @@ const DEFAULTS = {
   menu_keywords: 'menu, products, catalog, catalogue, list, price list, hi, hello',
   menu_header: 'Our products',
   menu_body: 'Choose a product to get full details, photos and a voice note.',
-  optout_keywords: 'stop, unsubscribe, നിർത്തുക',
+  optout_keywords: 'stop, unsubscribe, നിർത്തുക, बंद करो, ايقاف',
   optout_text: "You're unsubscribed and won't get automatic messages. Reply START anytime to resume.",
   optin_keywords: 'start, subscribe',
   optin_text: "Welcome back! You'll get replies again. Type *menu* to see products.",
   max_bot_msgs_per_min: '10',
-  reply_language: 'auto', // auto = Malayalam when the customer writes Malayalam | en | ml
+  languages: 'en,ml,mg', // languages the bot replies in: en ml mg hi ar
+  default_language: 'en', // used when a message gives no clue, or its language is switched off
+  reply_language: 'auto', // auto = reply in the customer's language | or a fixed language code
   welcome_text_ml:
     'നമസ്കാരം {{name}}! 👋 *{{business}}*-ലേക്ക് സ്വാഗതം.\nഏത് പ്രോഡക്റ്റിനെക്കുറിച്ചും ചോദിക്കാം — വില, സൈസ്, ഡെലിവറി — അല്ലെങ്കിൽ താഴെ *പ്രോഡക്റ്റുകൾ* ടാപ്പ് ചെയ്യൂ 😊',
   fallback_text_ml:
@@ -54,6 +57,10 @@ const DEFAULTS = {
   send_delay_ms: '900',
   mark_as_read: '1',
 };
+// Manglish, Hindi and Arabic versions of the customer-facing texts (welcome_text_hi …)
+for (const [key, byLang] of Object.entries(TEXT_DEFAULTS))
+  for (const [lang, text] of Object.entries(byLang))
+    if (!(`${key}_${lang}` in DEFAULTS)) DEFAULTS[`${key}_${lang}`] = text;
 const SECRET_KEYS = ['access_token', 'app_secret'];
 
 class Workspace {

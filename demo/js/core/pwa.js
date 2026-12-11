@@ -7,7 +7,9 @@ const pwa = {
     matchMedia('(display-mode: standalone)').matches ||
     matchMedia('(display-mode: minimal-ui)').matches ||
     navigator.standalone === true,
-  ios: () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+  ios: () =>
+    /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
   safariMac: () => /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent) && !pwa.ios(),
   // Show the button when the browser can install, or when we can at least explain how (iPhone / Safari)
   canOffer: () => !pwa.installed() && !window.DEMO_API && (Boolean(pwa.prompt) || pwa.ios() || pwa.safariMac()),

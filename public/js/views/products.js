@@ -141,7 +141,7 @@ function productModal(p) {
     const body = { id: p.id, active: Boolean(fd.get('active')) };
     for (const k of ['name', 'price', 'sku', 'link', 'description', 'keywords', 'sort']) body[k] = fd.get(k);
     for (const k of ['image', 'audio', 'video', 'document']) body[k + '_file'] = files[k];
-    body.answers = answers.filter((a) => a.text || a.text_ml || a.voice);
+    body.answers = answers.filter(answerFilled);
     try {
       await api('product_save', { body });
       closeModal();

@@ -4,6 +4,7 @@
 const messenger = require('../whatsapp/messenger');
 const wa = require('../whatsapp/cloud-api');
 const nlu = require('./nlu');
+const languages = require('./languages');
 const { sleep, nowIso } = require('../util');
 
 const queues = new Map(); // one customer at a time, so replies never get mixed up
@@ -36,8 +37,9 @@ function greetingWord(ws) {
   }
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
+const LOCAL_GREETING = { ml: 'നമസ്കാരം', mg: 'Namaskaram', hi: 'नमस्ते', ar: 'مرحباً' };
 function greetingFor(ws, c) {
-  return c && c._lang === 'ml' ? 'നമസ്കാരം' : greetingWord(ws);
+  return (c && LOCAL_GREETING[c._lang]) || greetingWord(ws);
 }
 function fill(ws, text, c, extra = {}) {
   const name = (c.name || c.profile_name || '').split(' ')[0];
@@ -168,10 +170,7 @@ async function sendMenu(ws, c, page = 1, intro) {
   if (!all.length)
     return say(ws, c, {
       type: 'text',
-      text:
-        c._lang === 'ml'
-          ? 'പ്രോഡക്റ്റ് ലിസ്റ്റ് അപ്ഡേറ്റ് ചെയ്യുകയാണ്. ഞങ്ങളുടെ ടീം ഉടൻ സഹായിക്കും 🙏'
-          : 'Our product list is being updated. A team member will help you shortly 🙏',
+      text: L(c).menu_empty,
     });
   const per = 9;
   const rows = all.slice((page - 1) * per, page * per).map((p) => {
@@ -219,7 +218,7 @@ async function order(ws, c, id) {
 
 /** Send a saved answer (text and/or voice note). */
 async function sendAnswer(ws, c, ans, extra) {
-  const text = (c._lang === 'ml' && ans.text_ml) || ans.text || ans.text_ml;
+  const text = languages.answerText(ans, c._lang);
   if (text) await say(ws, c, { type: 'text', text }, extra);
   if (ans.voice) await say(ws, c, { type: 'audio', file: ans.voice });
   if (ans.image) await say(ws, c, { type: 'image', file: ans.image });
@@ -232,7 +231,7 @@ async function answerProduct(ws, c, p, intent) {
     price: p.price || '',
     topic: L(c).topics[intent] || (nlu.INTENTS[intent] || {}).label?.toLowerCase() || '',
   };
-  const own = (p.answers || []).find((a) => a.intent === intent && (a.text || a.text_ml || a.voice || a.image));
+  const own = (p.answers || []).find((a) => a.intent === intent && languages.hasContent(a));
   if (own) {
     await sendAnswer(ws, c, own, extra);
     return true;
@@ -269,8 +268,7 @@ async function answerProduct(ws, c, p, intent) {
   return true;
 }
 
-const globalAnswer = (ws, intent) =>
-  (ws.faq || []).find((f) => f.intent === intent && (f.text || f.text_ml || f.voice || f.image));
+const globalAnswer = (ws, intent) => (ws.faq || []).find((f) => f.intent === intent && languages.hasContent(f));
 
 // ---------- custom flows (your own rules) ----------
 async function runActions(ws, c, actions) {
@@ -346,12 +344,7 @@ function ruleMatches(r, a, raw, btn, first) {
 // ---------- the conversation ----------
 async function converse(ws, c, raw, button, first) {
   const a = nlu.analyse(raw);
-  const pref = ws.get('reply_language') || 'auto';
-  if (pref === 'auto') {
-    if (raw && !button)
-      c._lang = nlu.detectLang(raw) === 'ml' ? 'ml' : c.lang === 'ml' && !/[a-z]{3}/i.test(raw) ? 'ml' : 'en';
-    else c._lang = c.lang || 'en';
-  } else c._lang = pref;
+  c._lang = languages.choose(ws, c, raw, button);
   if (c.lang !== c._lang) {
     c.lang = c._lang;
     if (!c.sim) ws.save('contacts');

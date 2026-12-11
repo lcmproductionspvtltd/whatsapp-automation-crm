@@ -1,5 +1,5 @@
 /* Live demo backend: runs entirely in the browser with sample data.
-   The real bot engine (lib/brain.js + lib/bot.js) powers "Test your bot". Nothing is sent to WhatsApp. */
+   The real bot engine (src/bot/*) powers "Test your bot". Nothing is sent to WhatsApp. */
 (() => {
   'use strict';
   const { bot, DEFAULTS } = window.CRM;
@@ -11,6 +11,7 @@
     business_name: 'Kerala Silks',
     persona_name: 'Anu',
     timezone: 'Asia/Kolkata',
+    languages: 'en,ml,mg,hi,ar',
     phone_number_id: 'demo',
     waba_id: 'demo',
     access_token: 'demo-token-not-real',
@@ -477,6 +478,7 @@
       allow_signup: true,
       connected: true,
       business_name: ws.get('business_name'),
+      languages: ws.list('languages'),
     }),
     login: () => {
       loggedIn = true;

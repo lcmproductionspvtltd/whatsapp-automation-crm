@@ -2,7 +2,7 @@
    Strategy: network first (you always get the newest version), cached copy when offline.
    Never touches /api, /media or /webhook — chats and data always come live from the server. */
 'use strict';
-const CACHE = 'wacrm-v3.1';
+const CACHE = 'wacrm-v3.2';
 const SHELL = [
   '/',
   '/index.html',
@@ -19,6 +19,7 @@ const SHELL = [
   '/js/voice/recorder.js',
   '/js/voice/player.js',
   '/js/voice/voice-input.js',
+  '/js/components/ui-kit.js',
   '/js/components/answers-editor.js',
   '/js/components/bot-tester.js',
   '/js/components/meta-signup.js',

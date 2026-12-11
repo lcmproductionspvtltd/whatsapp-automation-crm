@@ -23,12 +23,29 @@
   ],
   "shortcuts": [
     { "name": "Inbox", "url": "/#inbox", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Needs you", "short_name": "Needs you", "url": "/#inbox", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    {
+      "name": "Needs you",
+      "short_name": "Needs you",
+      "url": "/#inbox",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
     { "name": "Products", "url": "/#products", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Setup", "url": "/#setup", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ],
   "screenshots": [
-    { "src": "icons/screenshot-wide.png", "sizes": "1280x800", "type": "image/png", "form_factor": "wide", "label": "Inbox with automatic product replies" },
-    { "src": "icons/screenshot-phone.png", "sizes": "412x915", "type": "image/png", "form_factor": "narrow", "label": "Chats on your phone" }
+    {
+      "src": "icons/screenshot-wide.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Inbox with automatic product replies"
+    },
+    {
+      "src": "icons/screenshot-phone.png",
+      "sizes": "412x915",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Chats on your phone"
+    }
   ]
 }

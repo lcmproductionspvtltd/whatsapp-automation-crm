@@ -23,107 +23,306 @@ const ACTIONS = {
   stage: ['trend', 'Set stage'],
 };
 
+let automationTab = 'guide';
+const AUTOMATION_TABS = [
+  ['guide', 'flag', 'Guide'],
+  ['answers', 'chat', 'Answers'],
+  ['rules', 'zap', 'Rules'],
+  ['flow', 'flow', 'How it works'],
+];
+
 views.rules = async () => {
   $('#view').innerHTML = page(
     pageHead(
       'Automation',
-      'How the bot answers customers — like a real person, 24×7.',
-      `<button class="btn" id="testBot">${ic('bot', 'sm')} Test your bot</button><button class="btn primary" id="addR">${ic('plus', 'sm')} New rule</button>`,
+      'Your 24×7 assistant: answers product questions with text and voice notes, like a real person.',
+      `<button class="btn primary" id="testBot">${ic('bot', 'sm')} Test your bot</button>`,
     ),
-    `<div class="card" style="margin-bottom:24px"><div class="card-head"><div class="ico">${ic('chat')}</div><div class="grow"><h3>Business answers</h3><p class="muted small">Delivery, payment, returns, address, timings — or any question you add. Product-specific answers live on each product.</p></div></div>
-      <div id="faqEd">${loading()}</div><div class="row" style="margin-top:14px"><button class="btn primary" id="faqSave">${ic('check', 'sm')} Save answers</button></div></div>
-     <h3 style="margin:0 0 12px">Custom rules <span class="muted small" style="font-weight:400">run first, top to bottom</span></h3>
-     <div id="rlist">${loading()}</div>
-     <div class="card" style="margin-top:24px"><div class="card-head"><div class="ico">${ic('sparkle')}</div><div><h3>Built-in flow</h3><p class="muted small">Always on, after your rules</p></div></div>
-      <div class="flow">
-        ${[
-          [
-            'Understands the question',
-            'Finds the product (even with typos) and what is asked — price, size, colour, stock, delivery, payment… in English or Hinglish.',
-          ],
-          [
-            'Remembers the product',
-            '“What colours?” after “saree price?” is answered about the saree. If unsure, it asks which product.',
-          ],
-          [
-            'Answers like a person',
-            'Shows “typing…”, waits a natural moment, varies its wording, greets by time of day, replies with your text or voice note.',
-          ],
-          ['Product mentioned', 'Photo + details → video → voice note → brochure → Order / More / Agent buttons.'],
-          ["Doesn't know?", 'Says it will check, and flags the chat under “Needs you” so you can answer.'],
-          [
-            'Always safe',
-            'STOP/START opt-out, pauses when you take over, never spams, and is honest if asked “are you a bot?”.',
-          ],
-        ]
-          .map(
-            ([b, t], i) =>
-              `<div class="flow-step"><span class="n">${i + 1}</span><div><b>${b}</b><span>${t}</span></div></div>`,
-          )
-          .join('')}
-      </div>
-      <div class="note">${ic('info', 'sm')}<span>“Order now” marks the customer as a <b>hot lead</b>, tags the product, and hands the chat to you. Edit all the texts in Settings.</span></div>
-     </div>`,
+    `${tabBar(AUTOMATION_TABS, automationTab)}
+     <div data-panel="guide"><div id="guide">${loading()}</div></div>
+     <div data-panel="answers">
+       <div class="explain">
+         <div class="ex-chat"><div class="ex-in">Do you deliver to Kochi?</div><div class="ex-out">We deliver all over India in 3–5 days 🚚</div></div>
+         <div><h3>Business answers</h3><p class="muted">Questions about your shop in general — delivery, payment, returns, address, timings. The bot recognises the question in every language and sends your reply (and voice note).</p>
+           <p class="muted small" style="margin-top:6px">Answers about one product (its price, colours, sizes) go on that product: <a class="link" data-goto="products">Products</a>.</p></div>
+       </div>
+       <div class="card"><div id="faqEd">${loading()}</div></div>
+       <div class="savebar"><span class="muted small grow" id="faqState">Changes are saved when you press Save</span><button class="btn primary" id="faqSave">${ic('check', 'sm')} Save answers</button></div>
+     </div>
+     <div data-panel="rules">
+       <div class="explain">
+         <div class="ex-rule"><span class="pill gray">${ic('zap')}When</span> message contains <b>“wholesale”</b><br><span class="pill">${ic('send')}Then</span> send price-list PDF + voice note</div>
+         <div><h3>Custom rules</h3><p class="muted">For special cases the built-in assistant doesn't cover. Rules run <b>first</b>, top to bottom; the first one that matches wins.</p></div>
+       </div>
+       <div class="row" style="margin:4px 0 12px"><span class="grow muted small" id="rCount"></span><button class="btn primary" id="addR">${ic('plus', 'sm')} New rule</button></div>
+       <div id="rlist">${loading()}</div>
+     </div>
+     <div data-panel="flow">${flowHtml()}</div>`,
   );
+  const root = $('#view');
+  const showTab = bindTabs(root, (id) => (automationTab = id));
+  showTab(automationTab);
+  $$('[data-goto]', root).forEach((a) => (a.onclick = () => go(a.dataset.goto)));
+  $('#testBot').onclick = botTester;
   $('#addR').onclick = () =>
     ruleModal({ trigger_type: 'contains', actions: [{ type: 'text', text: '' }], priority: 100, active: true });
-  $('#testBot').onclick = botTester;
-  Promise.all([loadIntents(), api('faq')])
-    .then(([, r]) => {
-      const faq = r.faq || [];
-      if (!faq.length)
-        faq.push(
-          { intent: 'delivery', text: '', text_ml: '', voice: null },
-          { intent: 'payment', text: '', text_ml: '', voice: null },
-        );
-      const ed = answersEditor($('#faqEd'), faq, BUSINESS_Q);
-      cleanupView = () => ed.stop();
-      $('#faqSave').onclick = async () => {
+
+  // ---- data ----
+  let faq = [],
+    rules = [],
+    settings = {},
+    setup = { done: {}, counts: {} };
+  try {
+    const [, f, r, st, su, pr] = await Promise.all([
+      loadIntents(),
+      api('faq'),
+      api('rules'),
+      api('settings'),
+      api('setup'),
+      api('products'),
+    ]);
+    faq = f.faq || [];
+    rules = r.rules.sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100) || a.id - b.id);
+    settings = st.settings;
+    setup = su;
+    products = pr.products;
+  } catch (e) {
+    return fail(e);
+  }
+
+  // ---- answers ----
+  if (!faq.length)
+    faq.push({ intent: 'delivery', text: '', voice: null }, { intent: 'payment', text: '', voice: null });
+  const ed = answersEditor($('#faqEd'), faq, BUSINESS_Q);
+  cleanupView = () => ed.stop();
+  $('#faqEd').addEventListener('input', () => ($('#faqState').textContent = 'You have unsaved changes'));
+  $('#faqSave').onclick = async () => {
+    try {
+      await api('faq_save', { body: { faq: faq.filter(answerFilled) } });
+      $('#faqState').textContent = 'All answers saved';
+      toast('Answers saved');
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  // ---- rules ----
+  $('#rCount').textContent = rules.length ? `${rules.length} rule${rules.length > 1 ? 's' : ''}` : '';
+  $('#rlist').innerHTML = rules.length
+    ? rules
+        .map(
+          (r, i) => `
+      <div class="rule ${r.active ? '' : 'off'}">
+        <span class="rule-n">${i + 1}</span>
+        <div class="grow"><b>${esc(r.name || 'Rule')}</b> ${r.active ? '' : '<span class="pill gray">Off</span>'}
+          <div class="when">${ic('zap', 'xs')} When ${esc(TRIGGERS[r.trigger_type].toLowerCase())}${r.trigger_value && r.trigger_type !== 'first_message' ? ` <b>“${esc(r.trigger_value)}”</b>` : ''}</div>
+          <div class="then">${(r.actions || []).map((a) => `<span class="pill gray">${ic((ACTIONS[a.type] || ['zap'])[0])}${esc((ACTIONS[a.type] || [0, a.type])[1])}</span>`).join('')}</div></div>
+        <div class="rule-act"><button class="btn sm" data-edit="${r.id}">${ic('edit', 'sm')}<span class="hide-sm">Edit</span></button>
+        <button class="icon-btn sm" data-del="${r.id}" title="Delete">${ic('trash', 'sm')}</button></div>
+      </div>`,
+        )
+        .join('')
+    : `<div class="card empty"><div><div class="bubble-ico">${ic('zap', 'lg')}</div><h2>No custom rules — and that's fine</h2><p>The built-in assistant already answers prices, sizes, colours, delivery and more. Add a rule only for special cases, like sending your wholesale price list.</p></div></div>`;
+  $$('[data-edit]').forEach((b) => (b.onclick = () => ruleModal(rules.find((r) => r.id === Number(b.dataset.edit)))));
+  $$('[data-del]').forEach(
+    (b) =>
+      (b.onclick = async () => {
+        if (!(await ask('Delete rule?', 'This automation will stop running.', { ok: 'Delete', danger: true }))) return;
         try {
-          await api('faq_save', { body: { faq: faq.filter((a) => a.text || a.text_ml || a.voice) } });
-          toast('Answers saved');
+          await api('rule_delete', { body: { id: Number(b.dataset.del) } });
+          views.rules();
         } catch (e) {
           fail(e);
         }
-      };
-    })
-    .catch(fail);
-  try {
-    if (!products.length) products = (await api('products')).products;
-    const rules = (await api('rules')).rules.sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100) || a.id - b.id);
-    $('#rlist').innerHTML = rules.length
-      ? rules
-          .map(
-            (r) => `
-      <div class="rule ${r.active ? '' : 'off'}">
-        <div class="ico">${ic('zap')}</div>
-        <div class="grow"><b>${esc(r.name)}</b> ${r.active ? '' : '<span class="pill gray">Off</span>'}
-          <div class="when">When ${esc(TRIGGERS[r.trigger_type].toLowerCase())}${r.trigger_value && r.trigger_type !== 'first_message' ? ` <b>“${esc(r.trigger_value)}”</b>` : ''}</div>
-          <div class="then">${(r.actions || []).map((a) => `<span class="pill gray">${ic((ACTIONS[a.type] || ['zap'])[0])}${esc((ACTIONS[a.type] || [0, a.type])[1])}</span>`).join('')}</div></div>
-        <button class="btn sm" data-edit="${r.id}">${ic('edit', 'sm')}<span class="hide-sm">Edit</span></button>
-        <button class="icon-btn sm" data-del="${r.id}" title="Delete">${ic('trash', 'sm')}</button>
-      </div>`,
-          )
-          .join('')
-      : `<div class="card empty"><div><div class="bubble-ico">${ic('zap', 'lg')}</div><h2>No custom rules yet</h2><p>Example: when a message contains “price, rate, cost”, send your price list PDF and a voice note.</p></div></div>`;
-    $$('[data-edit]').forEach((b) => (b.onclick = () => ruleModal(rules.find((r) => r.id === Number(b.dataset.edit)))));
-    $$('[data-del]').forEach(
-      (b) =>
-        (b.onclick = async () => {
-          if (!(await ask('Delete rule?', 'This automation will stop running.', { ok: 'Delete', danger: true })))
-            return;
-          try {
-            await api('rule_delete', { body: { id: Number(b.dataset.del) } });
-            views.rules();
-          } catch (e) {
-            fail(e);
-          }
-        }),
-    );
-  } catch (e) {
-    fail(e);
-  }
+      }),
+  );
+
+  // ---- guide ----
+  drawGuide({ settings, setup, faq: faq.filter(answerFilled), rules, showTab });
 };
+
+/** Step-by-step automation guide with live progress. */
+function drawGuide({ settings, setup, faq, rules, showTab }) {
+  const langs = String(settings.languages || 'en')
+    .split(',')
+    .map((x) => x.trim())
+    .filter((x) => LANG[x]);
+  const withAnswers = products.filter((p) => (p.answers || []).length).length;
+  const withVoice = products.filter((p) => p.voice || (p.answers || []).some((a) => a.voice)).length;
+  const steps = [
+    {
+      id: 'bot',
+      icon: 'bot',
+      title: 'Switch the bot on',
+      why: 'Nothing is sent automatically while it is off. You can switch it off any time.',
+      done: settings.bot_enabled === '1',
+      status: settings.bot_enabled === '1' ? 'On' : 'Off',
+      action: `<label class="switch" style="margin:0"><input type="checkbox" id="gBot" ${settings.bot_enabled === '1' ? 'checked' : ''}><span>Bot is on</span></label>`,
+    },
+    {
+      id: 'lang',
+      icon: 'globe',
+      title: 'Choose your languages',
+      why: 'The bot replies in the language each customer writes in.',
+      done: true,
+      status: langs.map((c) => LANG[c].native).join(' · '),
+      action: `<button class="btn sm" data-set="languages">${ic('globe', 'sm')} Change languages</button>`,
+    },
+    {
+      id: 'welcome',
+      icon: 'chat',
+      title: 'Write your welcome message',
+      why: 'The first thing new customers see. Make it sound like you.',
+      done: settings.welcome_enabled === '1' && Boolean(settings.welcome_text),
+      status: settings.welcome_enabled === '1' ? 'On' : 'Off',
+      preview: settings.welcome_text,
+      action: `<button class="btn sm" data-set="messages">${ic('edit', 'sm')} Edit messages</button>`,
+    },
+    {
+      id: 'products',
+      icon: 'bag',
+      title: 'Add your products',
+      why: 'Name, price, photos and a short description. The bot finds a product even when it is misspelt.',
+      done: products.length > 0,
+      status: `${products.length} product${products.length === 1 ? '' : 's'}`,
+      action: `<button class="btn sm" data-go="products">${ic('plus', 'sm')} Add products</button>`,
+    },
+    {
+      id: 'panswers',
+      icon: 'mic',
+      title: 'Record product answers & voice notes',
+      why: 'Open a product and add answers for price, colours, sizes… with your own recorded voice note. This is what makes the bot sound personal.',
+      done: withAnswers > 0 || withVoice > 0,
+      status: `${withAnswers} with answers · ${withVoice} with voice`,
+      action: `<button class="btn sm" data-go="products">${ic('mic', 'sm')} Open products</button>`,
+    },
+    {
+      id: 'faq',
+      icon: 'chat',
+      title: 'Answer common questions',
+      why: 'Delivery, payment, returns, address, timings — asked every day.',
+      done: faq.length > 0,
+      status: `${faq.length} answer${faq.length === 1 ? '' : 's'}`,
+      action: `<button class="btn sm" data-tab="answers">${ic('edit', 'sm')} Write answers</button>`,
+    },
+    {
+      id: 'rules',
+      icon: 'zap',
+      title: 'Special rules',
+      optional: true,
+      why: 'Only if you need something special, like sending a PDF when someone says “wholesale”.',
+      done: rules.length > 0,
+      status: rules.length ? `${rules.length} rule${rules.length > 1 ? 's' : ''}` : 'None',
+      action: `<button class="btn sm" data-tab="rules">${ic('zap', 'sm')} Rules</button>`,
+    },
+    {
+      id: 'test',
+      icon: 'bot',
+      title: 'Test your bot',
+      why: 'Chat with it like a customer — in any language. Nothing is sent to WhatsApp.',
+      done: Boolean(setup.done.tested),
+      status: setup.done.tested ? 'Tested' : 'Not yet',
+      action: `<button class="btn sm primary" data-test>${ic('bot', 'sm')} Open test chat</button>`,
+    },
+    {
+      id: 'live',
+      icon: 'plug',
+      title: 'Go live on WhatsApp',
+      why: 'Connect your number — then real customers get these replies.',
+      done: Boolean(meInfo.connected),
+      status: meInfo.connected ? 'Connected' : 'Not connected',
+      action: `<button class="btn sm" data-go="${meInfo.connected ? 'connect' : 'setup'}">${ic('plug', 'sm')} ${meInfo.connected ? 'Connection' : 'Setup guide'}</button>`,
+    },
+  ];
+  const req = steps.filter((x) => !x.optional);
+  const doneN = req.filter((x) => x.done).length;
+  const next = steps.find((x) => !x.done && !x.optional);
+  const pct = Math.round((doneN / req.length) * 100);
+  $('#guide').innerHTML = `
+    <div class="guide-top card">
+      <div class="ring" style="--p:${pct}"><span>${doneN}/${req.length}</span></div>
+      <div class="grow"><h3>${next ? 'Set up your assistant' : 'Your assistant is ready 🎉'}</h3>
+        <p class="muted small">${next ? `Next: <b>${next.title}</b>` : 'Every step is done. Keep improving answers as customers ask new things.'}</p></div>
+      ${next ? `<button class="btn primary" data-jump="${next.id}">${ic('flag', 'sm')} Continue</button>` : ''}
+    </div>
+    <ol class="stepper">${steps
+      .map(
+        (x, i) => `<li class="st ${x.done ? 'done' : ''} ${next && next.id === x.id ? 'current' : ''}" id="st-${x.id}">
+          <span class="st-dot">${x.done ? ic('check', 'sm') : i + 1}</span>
+          <div class="st-body">
+            <div class="st-head"><b>${x.title}</b>${x.optional ? '<span class="pill gray">Optional</span>' : ''}<span class="st-status">${esc(x.status)}</span></div>
+            <p>${x.why}</p>
+            ${x.preview ? `<div class="st-preview">${wfmt(samplePlaceholders(x.preview.split(/\n---\n/)[0], settings))}</div>` : ''}
+            <div class="st-actions">${x.action}</div>
+          </div></li>`,
+      )
+      .join('')}</ol>`;
+  const g = $('#guide');
+  $$('[data-go]', g).forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  $$('[data-set]', g).forEach((b) => (b.onclick = () => openSettings(b.dataset.set)));
+  $$('[data-tab]', g).forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
+  $$('[data-test]', g).forEach((b) => (b.onclick = botTester));
+  $$('[data-jump]', g).forEach(
+    (b) =>
+      (b.onclick = () => {
+        const el = $('#st-' + b.dataset.jump);
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('flash');
+        setTimeout(() => el.classList.remove('flash'), 1200);
+      }),
+  );
+  const bot = $('#gBot', g);
+  if (bot)
+    bot.onchange = async () => {
+      try {
+        await api('settings_save', { body: { bot_enabled: bot.checked ? '1' : '0' } });
+        toast(bot.checked ? 'Bot switched on' : 'Bot switched off');
+        settings.bot_enabled = bot.checked ? '1' : '0';
+        drawGuide({ settings, setup, faq, rules, showTab });
+      } catch (e) {
+        fail(e);
+      }
+    };
+}
+
+/** Show a saved text the way a customer would see it. */
+function samplePlaceholders(t, settings) {
+  const h = new Date().getHours();
+  return String(t || '')
+    .replace(/\{\{\s*greeting\s*\}\}/gi, h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening')
+    .replace(/\{\{\s*name\s*\}\}/gi, 'Rahul')
+    .replace(/\{\{\s*business\s*\}\}/gi, settings.business_name || 'your business');
+}
+
+function flowHtml() {
+  const steps = [
+    [
+      'chat',
+      'Understands the question',
+      'Finds the product (even with typos) and what is asked — price, size, colour, stock, delivery, payment… in English, Malayalam, Manglish, Hindi, Hinglish and Arabic.',
+    ],
+    [
+      'refresh',
+      'Remembers the product',
+      '“What colours?” after “saree price?” is answered about the saree. If unsure, it asks which product.',
+    ],
+    [
+      'sparkle',
+      'Answers like a person',
+      'Shows “typing…”, waits a natural moment, varies its wording, greets by time of day, and replies in the customer’s language with your text or voice note.',
+    ],
+    ['bag', 'Product mentioned', 'Photo + details → video → voice note → brochure → Order / More / Agent buttons.'],
+    ['headset', "Doesn't know?", 'Says it will check, and flags the chat under “Needs you” so you can answer.'],
+    [
+      'shield',
+      'Always safe',
+      'STOP/START opt-out, pauses when you take over, never spams, and is honest if asked “are you a bot?”.',
+    ],
+  ];
+  return `<div class="card"><div class="card-head"><div class="ico">${ic('flow')}</div><div class="grow"><h3>What happens when a customer writes</h3><p class="muted small">Always on, after your custom rules.</p></div></div>
+    <ol class="flow">${steps.map(([icon, b, t], i) => `<li class="flow-step"><span class="n">${i + 1}</span><div><b>${ic(icon, 'sm')} ${b}</b><span>${t}</span></div></li>`).join('')}</ol>
+    <div class="note">${ic('info', 'sm')}<span>“Order now” marks the customer as a <b>hot lead</b>, tags the product, and hands the chat to you. Edit the bot's own texts in <a class="link" onclick="openSettings('messages')">Settings → Messages</a>.</span></div></div>`;
+}
 
 function ruleModal(rule) {
   const actions = JSON.parse(JSON.stringify(rule.actions || []));
@@ -131,14 +330,15 @@ function ruleModal(rule) {
   const s = modal({
     wide: true,
     title: rule.id ? 'Edit rule' : 'New rule',
-    body: `<label class="field"><span>Rule name</span><input id="rName" value="${esc(rule.name || '')}" placeholder="e.g. Price enquiry">${hint('Only for you, to recognise the rule.')}</label>
+    body: `<div class="rm-sec"><span class="rm-n">1</span><b>Name</b></div><label class="field" style="margin-top:6px"><span>Rule name</span><input id="rName" value="${esc(rule.name || '')}" placeholder="e.g. Price enquiry">${hint('Only for you, to recognise the rule.')}</label>
+      <div class="rm-sec"><span class="rm-n">2</span><b>When the customer…</b></div>
       <div class="grid2">
-        <label class="field"><span>When</span><select id="rType">${Object.entries(TRIGGERS)
+        <label class="field"><span>Trigger</span><select id="rType">${Object.entries(TRIGGERS)
           .map(([k, v]) => `<option value="${k}" ${k === rule.trigger_type ? 'selected' : ''}>${v}</option>`)
           .join('')}</select>${hint('What the customer sends that starts this rule.')}</label>
         <label class="field" id="rValWrap"><span>Words / value</span><input id="rVal" value="${esc(rule.trigger_value || '')}" placeholder="price, rate, cost">${hint('Separate several words with commas. Typos and Malayalam joined words are handled.')}</label>
       </div>
-      <h3 style="margin-top:22px">Then do this, in order</h3>
+      <div class="rm-sec"><span class="rm-n">3</span><b>Then the bot does this, in order</b></div>
       <div id="acts"></div>
       <div class="row wrap" style="margin-top:12px"><select id="newAct" style="width:auto;flex:1;min-width:200px">${Object.entries(
         ACTIONS,
@@ -146,6 +346,7 @@ function ruleModal(rule) {
         .map(([k, [, t]]) => `<option value="${k}">${t}</option>`)
         .join('')}</select>
         <button class="btn" id="addAct">${ic('plus', 'sm')} Add step</button></div>
+      <div class="rm-sec"><span class="rm-n">4</span><b>Options</b></div>
       <div class="grid2">
         <label class="field"><span>Priority <em>lower runs first</em></span><input id="rPri" type="number" value="${esc(rule.priority ?? 100)}">${hint('Rules are checked from the lowest number up; the first match wins.')}</label>
         <label class="switch" style="margin-top:38px"><input type="checkbox" id="rActive" ${rule.active ? 'checked' : ''}><span>Rule is on</span></label>

@@ -1,5 +1,6 @@
 // Shared helpers used by the API routes.
 'use strict';
+const { hasContent } = require('../bot/languages');
 const crypto = require('crypto');
 const path = require('path');
 const auth = require('../auth');
@@ -67,7 +68,7 @@ function clearNeeds(ws, id) {
 /** Validate answers (product or business) coming from the dashboard. */
 function cleanAnswers(list) {
   return (Array.isArray(list) ? list : [])
-    .filter((a) => a && a.intent && (a.text || a.text_ml || a.voice || a.image))
+    .filter((a) => a && a.intent && hasContent(a))
     .slice(0, 60)
     .map((a, i) => ({
       id: a.id || `a${Date.now().toString(36)}${i}`,
@@ -75,6 +76,9 @@ function cleanAnswers(list) {
       words: String(a.words || '').trim(),
       text: String(a.text || '').trim(),
       text_ml: String(a.text_ml || '').trim(),
+      text_mg: String(a.text_mg || '').trim(),
+      text_hi: String(a.text_hi || '').trim(),
+      text_ar: String(a.text_ar || '').trim(),
       voice: a.voice ? path.basename(String(a.voice)) : null,
       image: a.image ? path.basename(String(a.image)) : null,
     }));
