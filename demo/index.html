@@ -9,11 +9,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>WhatsApp CRM live demo</title>
-  <meta name="claude:search" content="Interactive live demo of a WhatsApp CRM dashboard for a Kerala textile shop. Browse a team inbox with sample chats and voice notes, products, automation answers and settings, and chat with the auto-reply bot in English, Malayalam, Manglish or Hinglish. Looks like a modern messaging app with a dark green sidebar.">
+  <meta name="claude:search" content="Interactive live demo of a WhatsApp CRM dashboard for a Kerala textile shop. Browse a team inbox with sample chats and voice notes, products, automation answers, a setup guide and settings, and chat with the auto-reply bot in English, Malayalam, Manglish or Hinglish. Looks like a modern messaging app with a dark green sidebar.">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <!-- Built-in icon set (inline SVG, no internet needed) -->
@@ -79,16 +79,38 @@
   <div id="root"></div>
   <div id="modal" class="modal hidden"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
   <div id="toasts" class="toasts"></div>
-  <div class="demo-pill" id="demoPill"><span class="demo-dot"></span><span><b>Live demo</b> · sample data, nothing is sent</span><button type="button" onclick="window.openBotTester && window.openBotTester()">Test the bot</button></div>
+  <!-- App code: plain JavaScript files, loaded in order (no build step) -->
+  <script src="engine.js"></script>
+  <script src="demo-api.js"></script>
+  <script src="js/core/helpers.js"></script>
+  <script src="js/core/api.js"></script>
+  <script src="js/core/ui.js"></script>
+  <script src="js/voice/recorder.js"></script>
+  <script src="js/voice/player.js"></script>
+  <script src="js/voice/voice-input.js"></script>
+  <script src="js/components/answers-editor.js"></script>
+  <script src="js/components/bot-tester.js"></script>
+  <script src="js/components/meta-signup.js"></script>
+  <script src="js/shell.js"></script>
+  <script src="js/views/auth.js"></script>
+  <script src="js/views/setup.js"></script>
+  <script src="js/views/inbox.js"></script>
+  <script src="js/views/contacts.js"></script>
+  <script src="js/views/products.js"></script>
+  <script src="js/views/automation.js"></script>
+  <script src="js/views/templates.js"></script>
+  <script src="js/views/connect.js"></script>
+  <script src="js/views/settings.js"></script>
+  <script src="js/views/accounts.js"></script>
+  <script src="js/main.js"></script>
+  <div class="demo-pill" id="demoPill"><span class="demo-dot"></span><span><b>Live demo</b> · sample data, nothing is sent</span>
+    <button type="button" onclick="window.openBotTester && window.openBotTester()">Test the bot</button></div>
   <style>
     .demo-pill{position:fixed;bottom:16px;left:calc(var(--nav-w) + 16px);z-index:40;display:flex;align-items:center;gap:10px;background:#0b1f1a;color:#d9efe8;padding:6px 6px 6px 14px;border-radius:99px;font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
     .demo-pill b{color:#fff}.demo-dot{width:8px;height:8px;border-radius:50%;background:#34e0b4;box-shadow:0 0 0 4px rgba(52,224,180,.2)}
-    .demo-pill button{border:0;background:#00a884;color:#fff;font-weight:700;border-radius:99px;padding:6px 12px;cursor:pointer;font:inherit;font-weight:700}
+    .demo-pill button{border:0;background:#00a884;color:#fff;border-radius:99px;padding:6px 12px;cursor:pointer;font:inherit;font-weight:700}
     body:has(.modal:not(.hidden)) .demo-pill,body:has(.auth) .demo-pill{display:none}
     @media (max-width:900px){.demo-pill{top:auto;left:auto;bottom:calc(var(--navbar-h) + 12px);right:50%;transform:translateX(50%);white-space:nowrap}body:has(.app.in-chat) .demo-pill{display:none}}
   </style>
-  <script src="engine.js"></script>
-  <script src="demo-api.js"></script>
-  <script src="app.js"></script>
 </body>
 </html>
