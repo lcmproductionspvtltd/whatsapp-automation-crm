@@ -8,6 +8,8 @@ html, body { margin: 0; height: 100%; font: 14px/1.45 -apple-system, BlinkMacSys
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .err { color: var(--red); min-height: 1.2em; margin: 8px 0 0; }
+.center { text-align: center; }
+.link { background: none; border: 0; color: var(--green-d); font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
 a { color: var(--green-d); }
 h2 { margin: 0 0 4px; font-size: 20px; }
 h3 { margin: 18px 0 8px; font-size: 15px; }
@@ -137,12 +139,21 @@ th { font-size: 12px; text-transform: uppercase; color: var(--muted); background
 
 /* mobile */
 @media (max-width: 900px) {
-  .app { flex-direction: column-reverse; }
-  .side { width: 100%; flex-direction: row; height: 60px; padding: 0 4px; border-right: 0; border-top: 1px solid var(--line); justify-content: space-around; }
+  .side a.desk { display: none; }
+  .more-list a { display: flex; align-items: center; gap: 12px; padding: 14px 6px; border-bottom: 1px solid var(--line); font-size: 16px; color: var(--text); text-decoration: none; cursor: pointer; }
+  .app { flex-direction: column-reverse; height: 100dvh; }
+  .side { width: 100%; flex-direction: row; height: calc(60px + env(safe-area-inset-bottom)); padding: 0 4px env(safe-area-inset-bottom); border-right: 0; border-top: 1px solid var(--line); overflow-x: auto; gap: 0; flex: none; }
   .side .brand { display: none; }
-  .side a { width: auto; flex: 1; padding: 4px 0; font-size: 18px; }
+  .side a { width: auto; flex: 1; padding: 6px 2px; font-size: 18px; }
   .side a.bottom { margin-top: 0; }
-  .page, .inbox { height: calc(100vh - 60px); }
+  main { min-height: 0; flex: 1; }
+  .page, .inbox { height: 100%; }
+  .page { padding: 14px; }
+  .chat-head { padding: 8px 10px; gap: 8px; }
+  .chat-head .pill { font-size: 10.5px; }
+  .modal { padding: 0; place-items: end center; }
+  .modal-card { border-radius: 16px 16px 0 0; max-height: 94dvh; }
+  input, select, textarea { font-size: 16px; }
   .inbox, .inbox.no-panel { grid-template-columns: 1fr; }
   .inbox .panel { display: none; }
   .inbox.chat-open .convs { display: none; }
@@ -151,4 +162,8 @@ th { font-size: 12px; text-transform: uppercase; color: var(--muted); background
   .bubble { max-width: 85%; }
   .grid2 { grid-template-columns: 1fr; }
 }
-@media (min-width: 901px) { .back-btn { display: none; } }
+@media (min-width: 901px) { .back-btn, .info-btn, .side a.mob { display: none; } }
+.steps-list { padding-left: 20px; margin: 8px 0; }
+.steps-list li { margin: 6px 0; }
+.conn-ok { display: flex; gap: 14px; align-items: center; background: #e7f8f3; border-radius: 10px; padding: 14px; }
+.conn-ok .big { font-size: 34px; }

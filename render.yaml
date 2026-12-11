@@ -1,10 +1,13 @@
-# One-click deploy on Render (Blueprint). The disk keeps your chats, products and media across deploys.
+# Render Blueprint: New -> Blueprint -> pick this repo.
+# The disk keeps accounts, chats, products and media (JSON files) safe across deploys.
 services:
   - type: web
     name: whatsapp-automation-crm
-    runtime: docker
-    plan: starter          # a paid plan is required for a persistent disk (free instances also sleep and delay replies)
-    healthCheckPath: /index.html
+    runtime: node
+    plan: starter            # persistent disk needs a paid plan; free instances also sleep and delay replies
+    buildCommand: echo "no build needed"
+    startCommand: node server.js
+    healthCheckPath: /health
     disk:
       name: crm-data
       mountPath: /var/data
@@ -12,12 +15,5 @@ services:
     envVars:
       - key: DATA_DIR
         value: /var/data
-      # Optional: put WhatsApp credentials here instead of the Settings page
-      - key: WA_PHONE_NUMBER_ID
-        sync: false
-      - key: WA_BUSINESS_ACCOUNT_ID
-        sync: false
-      - key: WA_ACCESS_TOKEN
-        sync: false
-      - key: WA_APP_SECRET
-        sync: false
+      - key: NODE_VERSION
+        value: "22"

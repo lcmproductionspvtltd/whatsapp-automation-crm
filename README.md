@@ -1,10 +1,13 @@
 # WhatsApp Automation CRM
 
-A self-hosted WhatsApp CRM for any business, built on the **official WhatsApp Business Cloud API** from Meta.
+A self-contained WhatsApp CRM for any business, built on the **official WhatsApp Business Cloud API** from Meta.
 No unofficial libraries and no WhatsApp Web scraping, so your number isn't at risk from that.
 
-**Built with:** HTML + CSS + plain JavaScript for the dashboard, plus a few small PHP files and a built-in SQLite database file.
-There's no Node, no npm, no build step and no MySQL to set up. It runs on **any cPanel hosting**, on your own computer, or on **Render**.
+- **No database.** Everything is saved as plain `.json` files in the `data/` folder. Back up by copying that folder.
+- **No PHP and no `npm install`.** One Node.js file (`server.js`) with zero dependencies, plus an HTML/CSS/JS dashboard.
+- **Runs anywhere:** on your desktop (Windows, Mac, Linux), in the cloud (Render, a VPS, any Docker host) or with cPanel's *Setup Node.js App*.
+- **Mobile-friendly.** Open it on your phone, and "Add to Home screen" to use it like an app.
+- **Username and password login.** Each account connects its own WhatsApp number.
 
 ---
 
@@ -12,100 +15,108 @@ There's no Node, no npm, no build step and no MySQL to set up. It runs on **any 
 
 | | |
 |---|---|
-| 💬 **Team inbox** | Every WhatsApp message (customer, bot, agent, and your phone app in coexistence mode) in one place, with photos, voice notes, videos and files. Live ✓ / ✓✓ / blue-tick status. |
-| 🛍️ **Product auto-replies** | Add products with a photo, price, description, keywords, a **pre-recorded voice note**, a video and a PDF brochure. When a customer types the product name or a keyword, the bot sends all of it automatically. |
-| 📋 **Product menu** | New customers and "hi / menu" get a WhatsApp list of your products. Tapping one sends its full details. |
-| ✅ **Order buttons** | Each product ends with *Order now · More products · Talk to agent*. "Order now" marks the contact as a **hot lead**, tags the product and hands the chat to your team. |
-| ⚡ **Custom flows** | Rules like *"message contains price, rate → send price list PDF + voice note + menu"*. Steps can be text, photo, audio, video, document, product, menu, buttons, hand-over, tag or stage. |
-| 👤 **Human hand-over** | "agent / human" (or a button) pauses the bot for that chat so a person can reply. One click resumes it. |
-| 👥 **CRM** | Contacts with stages (new → interested → hot lead → customer), tags, notes and a CSV export. |
-| 📋 **Templates** | Start new chats and message customers after 24 hours with your Meta-approved templates. |
-| 🧑‍💼 **Team** | Admin and agent logins. |
+| 💬 **Inbox** | Every WhatsApp message (customer, bot, you, and your phone app in coexistence mode), with photos, voice notes, videos, files and live ✓ / ✓✓ / blue ticks. |
+| 🛍️ **Product auto-replies** | Add products with a photo, price, description, keywords, a **pre-recorded voice note**, a video and a PDF. When a customer types the product name or a keyword, the bot sends all of it automatically. |
+| 📋 **Product menu** | New customers and "hi / menu" get a tappable WhatsApp list of your products. |
+| ✅ **Order buttons** | *Order now · More products · Talk to agent* follow every product. "Order now" marks the customer as a **hot lead** and passes the chat to you. |
+| ⚡ **Custom flows** | e.g. *message contains "price, rate"* → send text + PDF + voice note + menu. |
+| 👤 **Human take-over** | "agent / human" pauses the bot for that chat. One tap resumes it. |
+| 👥 **CRM** | Stages, tags, notes, CSV export. |
+| 📋 **Templates** | Message new numbers, or customers after 24 hours, with your Meta-approved templates. |
+| 🔑 **Accounts** | Username/password logins. Each account has its own number, chats, products and flows. The owner can turn public sign-up on or off and create or remove accounts. |
 
 ## Keeping your business number safe
 
-The system enforces WhatsApp's Business Messaging Policy for you:
+- **24-hour rule:** normal replies only within 24h of the customer's last message. After that, only approved templates can be sent (enforced).
+- **Opt-out:** `STOP` unsubscribes and `START` resubscribes. The bot never messages opted-out people.
+- **No spam loops:** a per-customer rate limit, a cooldown on "didn't understand" replies, no replies to reactions, and duplicate events are ignored.
+- **Signed webhooks:** with your App Secret set, only Meta can post messages into your account.
+- **No bulk blasting.**
 
-- **24-hour rule:** free-form replies only within 24h of the customer's last message. After that, only approved templates can be sent, and the dashboard blocks anything else.
-- **Opt-out:** `STOP` unsubscribes instantly (`START` resubscribes). The bot never messages opted-out contacts.
-- **No spam loops:** a per-customer rate limit (8 bot messages a minute by default), a cooldown on "didn't understand" replies (once every 10 min), no replies to reactions, and duplicate webhook events are ignored.
-- **Signed webhooks:** with the App Secret set, only Meta can post to your webhook.
-- **No bulk blasting.** Templates go to one person at a time.
-
-Meta bans numbers mostly because users **block or report** them. Message only people who contacted you or agreed to hear from you, keep replies useful, and watch the **quality rating** (Settings → Test connection shows it).
+Meta restricts numbers mostly when people **block or report** them. Message only people who contacted you or agreed to hear from you. The Connect page shows your **quality rating**.
 
 ---
 
-## 1. Meta / WhatsApp setup (one time, about 20 minutes)
+## 1. Run it
 
-1. Go to <https://developers.facebook.com/apps> → **Create app** → type **Business** → add the **WhatsApp** product.
-2. In **WhatsApp → API Setup**, add and verify your business phone number. Copy the **Phone number ID** and **WhatsApp Business Account ID**.
-   > A number registered on the Cloud API can't be used in the normal WhatsApp app at the same time, unless you onboard it with Meta's *coexistence* option for the WhatsApp Business app. In coexistence mode, messages you send from your phone also appear in this inbox.
-3. Create a **permanent token**: Business Settings → Users → **System users** → Add (Admin) → *Add assets* → your app (full control) → **Generate token** with `whatsapp_business_messaging` and `whatsapp_business_management` permissions. (The 24-hour test token stops working the next day.)
+You only need **Node.js 18 or newer**: download the LTS version from <https://nodejs.org>.
+
+### On your desktop
+- **Windows:** double-click `start-windows.bat`.
+- **Mac:** double-click `start-mac.command` (the first time: right-click → Open).
+- **Linux / terminal:** `node server.js`
+
+The browser opens at <http://localhost:3000>. The terminal also prints an address like `http://192.168.1.5:3000` that you can open **on your phone** on the same Wi-Fi.
+
+Create the first account (it becomes the **owner**), then go to **Connect** and add your WhatsApp number.
+
+> **Receiving messages on a desktop:** Meta must reach your webhook over the internet with https. While running on your computer, start a free tunnel in a second terminal:
+> `npx cloudflared tunnel --url http://localhost:3000`
+> Then use the `https://….trycloudflare.com/webhook` address it prints as the Callback URL. For 24/7 use, put it in the cloud (below).
+
+### In the cloud: Render
+1. In Render: **New → Blueprint** → pick this repository. It reads `render.yaml` (Node + a 1 GB disk for your JSON data).
+2. Open the URL Render gives you, create your account and connect your number. The webhook address on the Connect page is already correct.
+
+> The free Render plan has no disk (data is wiped on every deploy) and sleeps when idle, which delays replies. Use **Starter**.
+
+### Other places
+- **cPanel:** *Setup Node.js App* → Node 18+ → Application root = this folder → Startup file = `server.js` → Create. (Add an env var `DATA_DIR` pointing to a folder outside `public_html` if you like.)
+- **VPS / Docker:** `docker build -t wacrm . && docker run -d -p 3000:3000 -v wacrm-data:/data wacrm`
+- **Settings via env vars:** `PORT` (default 3000), `DATA_DIR` (default `./data`), `PUBLIC_URL` (forces the webhook address shown).
+
+## 2. Connect a WhatsApp number (one time, about 20 minutes)
+
+The **Connect** page walks you through it:
+
+1. <https://developers.facebook.com/apps> → **Create app** → **Business** → add **WhatsApp**.
+2. **WhatsApp → API Setup → Add phone number**, then verify it by SMS or call. Copy the **Phone number ID** and **WhatsApp Business Account ID**.
+3. Create a permanent token: **Business settings → System users** → Add → *Add assets* (your app) → **Generate token** with `whatsapp_business_messaging` + `whatsapp_business_management`.
 4. **App settings → Basic** → copy the **App secret**.
-5. Install this CRM (section 2), open **Settings**, paste the values above and click **Test connection**.
-6. Back in Meta: **WhatsApp → Configuration → Webhook → Edit**. Paste the **Callback URL** and **Verify token** shown on the Settings page → *Verify and save* → **Manage** → subscribe to **messages**. (For coexistence also subscribe to **smb_message_echoes**.)
-7. Add a payment method in WhatsApp Manager and switch the app to **Live** mode.
+5. Paste them on the Connect page → **Connect my WhatsApp number**. It checks them with WhatsApp straight away.
+6. In Meta: **WhatsApp → Configuration → Webhook → Edit**. Paste the **Callback URL** and **Verify token** shown on the Connect page → *Verify and save* → subscribe to **messages** (plus **smb_message_echoes** if you use coexistence).
+7. Add a payment method in WhatsApp Manager and switch the app to **Live**.
 
-Send "hi" to your business number from another phone. The welcome message and product list should arrive, and the chat appears in the inbox.
+Send "hi" to your business number from another phone. The welcome message and product list arrive, and the chat appears in the inbox.
 
-## 2. Install
-
-### Option A: cPanel (shared hosting)
-1. Download this repo as a ZIP (**Code → Download ZIP**).
-2. cPanel → **File Manager** → `public_html` (or a subdomain folder like `crm.yourdomain.com`) → **Upload** the ZIP → **Extract**.
-3. cPanel → **MultiPHP Manager**: choose **PHP 8.1 or newer**. The usual extensions (`pdo_sqlite`, `curl`, `mbstring`) are on by default.
-4. Make sure **SSL** is on (cPanel → SSL/TLS Status → AutoSSL). Meta only accepts `https://` webhooks.
-5. Open `https://yourdomain.com/` and create the admin account. Done.
-
-The database and media live in `data/`, which is blocked from the web by `.htaccess`. To back up, download the `data/` folder.
-
-### Option B: on your computer
-```bash
-php -S localhost:8000
-```
-Open <http://localhost:8000>. To receive real WhatsApp messages locally, expose it with a tunnel (e.g. `cloudflared tunnel --url http://localhost:8000` or `ngrok http 8000`) and use the https URL as the webhook.
-
-### Option C: Render
-1. On Render: **New → Blueprint** → pick this repository. It reads `render.yaml` (Docker + a 1 GB persistent disk for your data).
-2. When it's live, open the URL, create the admin account and finish **Settings**.
-   You can also put the credentials in Render environment variables (`WA_PHONE_NUMBER_ID`, `WA_BUSINESS_ACCOUNT_ID`, `WA_ACCESS_TOKEN`, `WA_APP_SECRET`, `WA_VERIFY_TOKEN`). Those then override the Settings page.
-
-> Render's free plan has no persistent disk (data is wiped on each deploy) and it sleeps when idle, which delays replies. Use the **Starter** plan for real use.
+> A number on the official API can't be logged in to the normal WhatsApp app at the same time, unless Meta onboards it in **coexistence** mode with the WhatsApp Business app.
 
 ## 3. Daily use
 
-- **Products:** add each product with a photo, price, description and **keywords** customers actually type (e.g. `red saree, silk saree, saree price`). Upload your recorded voice note (MP3, M4A, OGG, AAC or AMR, up to 16 MB).
-- **Flows:** add rules for common questions (price, location, delivery, timings). Rules run top to bottom by priority, before the built-in flow.
-- **Inbox:** "👤 Needs human" shows chats waiting for a person. Click **Take over** to pause the bot, reply, then **Resume bot**. 🛍️ in the composer sends a product card by hand.
-- **Settings → Bot replies:** edit the welcome, fallback, hand-over and opt-out texts. `{{name}}` and `{{business}}` are filled in automatically.
+- **Products:** add a photo, price, description, **keywords customers actually type**, and your recorded voice note (MP3, M4A, OGG, AAC or AMR, up to 16 MB).
+- **Flows:** rules for common questions (price, location, delivery, timings). They run before the built-in flow, lowest priority number first.
+- **Inbox:** "👤 Needs human" lists chats waiting for you. **Take over** pauses the bot and **Resume bot** turns it back on. 🛍️ sends a product by hand.
+- **Settings:** edit the welcome, fallback, hand-over and opt-out texts, and change your password.
 
-## Selling this to clients
+## Selling it
 
-Each client gets their **own copy** (their own cPanel folder, subdomain or Render service) with their own WhatsApp number and Meta app. Their data stays separate and Meta bills them directly for conversations. Rename the business in Settings, and change the colours in `assets/style.css` (`--green` etc.) for white-labelling.
+- **One server, many clients:** keep sign-up off (Accounts page) and create an account for each client. Each connects their own number. Everything is stored separately under `data/ws/<account-id>/`.
+- **Or one copy per client:** give each client their own folder or Render service.
+- **White-label:** change the colours at the top of `public/style.css`.
 
 ## Files
 
 ```
-index.html        dashboard page
-assets/app.js     dashboard logic (plain JS)
-assets/style.css  styles
-api.php           JSON API for the dashboard
-webhook.php       receives WhatsApp events from Meta
-media.php         serves photos / voice notes to logged-in users
-lib/              database, WhatsApp API client, sending rules, bot engine
-data/             SQLite database + uploaded/received media (created automatically, not public)
-Dockerfile, render.yaml   for Render / Docker
+server.js            web server (zero dependencies)
+lib/store.js         JSON-file storage (atomic writes)
+lib/auth.js          accounts, passwords (scrypt), sessions
+lib/ws.js            per-account data + default bot texts
+lib/wa.js            official WhatsApp Cloud API client
+lib/messenger.js     sending + 24h / opt-out rules
+lib/bot.js           auto-reply engine
+lib/webhook.js       receives WhatsApp events, routes them to the right account
+lib/api.js           JSON API for the dashboard
+public/              dashboard (index.html, app.js, style.css)
+data/                created automatically: accounts.json, sessions.json, ws/<id>/{settings,contacts,products,rules}.json, chats/, uploads/
 ```
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| Webhook won't verify | Use the exact Callback URL and Verify token from Settings, over **https**. |
-| Messages arrive in Meta but not in the inbox | Check you subscribed to the **messages** webhook field. If you set an App Secret, it must be the secret of the **same** app. Set the env var `WA_LOG_WEBHOOKS=1` to log raw events to `data/webhook.log`. |
-| "[190] … access token" errors | The token expired. Use a System User permanent token. |
+| Webhook won't verify | Use the exact Callback URL + Verify token from the Connect page, over **https**. On a desktop, use the tunnel. |
+| Messages reach Meta but not the inbox | Check the **messages** webhook field is subscribed, and that the App secret is from the **same** Meta app. Run with `WA_LOG_WEBHOOKS=1` to print raw events. |
+| "[190] … access token" | The token expired. Use a System User permanent token. |
 | "[131047] Re-engagement message" | More than 24h passed. Send a template. |
-| "[131030] Recipient not in allowed list" | In test mode, add the customer's number to the allowed list in API Setup, or switch the app to Live. |
-| Uploads fail on cPanel | Raise `upload_max_filesize` / `post_max_size` in cPanel → MultiPHP INI Editor (32M). |
-| "Can't reach the server" page | PHP isn't running for this folder. Check the PHP version in MultiPHP Manager. |
+| "[131030] Recipient not in allowed list" | The app is in test mode. Add the number in API Setup, or go Live. |
+| Port already in use | Run with another port, e.g. `PORT=4000 node server.js` (Windows: `set PORT=4000 && node server.js`). |

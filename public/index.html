@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#008069">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>WhatsApp CRM</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💬</text></svg>">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Login / sign up -->
+  <div id="auth" class="auth hidden">
+    <form id="authForm" class="auth-card" autocomplete="on">
+      <div class="brand-big">💬 <span>WhatsApp CRM</span></div>
+      <p id="authHint" class="muted"></p>
+      <div id="signupFields" class="hidden">
+        <label>Business name<input name="business" placeholder="e.g. Sharma Electronics"></label>
+        <label>Your name<input name="name" autocomplete="name"></label>
+      </div>
+      <label>Username<input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label>Password<input name="password" type="password" required minlength="6" autocomplete="current-password"></label>
+      <button class="btn primary wide" id="authBtn">Log in</button>
+      <p id="authErr" class="err"></p>
+      <p class="center" id="authSwitch"></p>
+    </form>
+  </div>
+
+  <!-- App -->
+  <div id="app" class="app hidden">
+    <nav class="side">
+      <div class="brand">💬</div>
+      <a data-view="inbox">💬<span>Inbox</span><b id="navAlert" class="dot hidden"></b></a>
+      <a data-view="contacts">👥<span>Contacts</span></a>
+      <a data-view="products">🛍️<span>Products</span></a>
+      <a data-view="rules">⚡<span>Flows</span></a>
+      <a data-view="templates" class="desk">📋<span>Templates</span></a>
+      <a id="moreBtn" class="mob">☰<span>More</span><b id="navMore" class="dot hidden"></b></a>
+      <a data-view="connect" class="desk">📱<span>Connect</span><b id="navConnect" class="dot hidden"></b></a>
+      <a data-view="settings" class="desk">⚙️<span>Settings</span></a>
+      <a data-view="accounts" class="owner-only desk">🔑<span>Accounts</span></a>
+      <a id="logout" class="bottom desk">⎋<span>Logout</span></a>
+    </nav>
+    <main id="view"></main>
+  </div>
+
+  <div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

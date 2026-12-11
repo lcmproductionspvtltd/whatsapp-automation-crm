@@ -6,20 +6,29 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const media = (f) => 'media.php?f=' + encodeURIComponent(f);
+  const media = (f) => '/media/' + encodeURIComponent(f);
   const STAGES = ['new', 'interested', 'hot lead', 'customer', 'lost'];
 
-  async function api(action, { body, form, query } = {}) {
-    const qs = new URLSearchParams({ action, ...(query || {}) });
-    const opt = { headers: { 'X-Requested-With': 'wacrm' }, credentials: 'same-origin' };
-    if (form) { opt.method = 'POST'; opt.body = form; }
+  async function api(action, { body, query, raw, headers } = {}) {
+    const qs = new URLSearchParams(query || {}).toString();
+    const opt = { headers: { 'X-Requested-With': 'wacrm', ...(headers || {}) }, credentials: 'same-origin' };
+    if (raw !== undefined) { opt.method = 'POST'; opt.body = raw; }
     else if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
-    const res = await fetch('api.php?' + qs, opt);
+    let res;
+    try { res = await fetch('/api/' + action + (qs ? '?' + qs : ''), opt); }
+    catch { throw new Error('Cannot reach the server. Is it running?'); }
     let data = {};
-    try { data = await res.json(); } catch { data = { error: 'Server error (' + res.status + '). Check that PHP is enabled.' }; }
-    if (res.status === 401 && action !== 'login' && action !== 'me') { showAuth(false); throw new Error('Please log in'); }
+    try { data = await res.json(); } catch { data = { error: 'Server error (' + res.status + ')' }; }
+    if (res.status === 401 && !['login', 'me', 'signup'].includes(action)) { showAuth(); throw new Error('Please log in'); }
     if (!res.ok || data.error) throw new Error(data.error || 'Request failed');
     return data;
+  }
+
+  // Upload a file (photo, voice note, video, PDF) — returns the stored file name
+  async function upload(file, kind) {
+    const query = { name: file.name };
+    if (kind) query.kind = kind;
+    return (await api('upload', { raw: file, query, headers: { 'Content-Type': 'application/octet-stream' } })).file;
   }
 
   let toastTimer;
@@ -55,36 +64,56 @@
   const stagePill = (s) => `<span class="pill ${s === 'hot lead' ? 'red' : s === 'customer' ? '' : s === 'lost' ? 'gray' : s === 'interested' ? 'amber' : 'blue'}">${esc(s || 'new')}</span>`;
 
   // ---------------- auth ----------------
-  let me = null, setupMode = false;
-  function showAuth(setup) {
-    setupMode = setup;
+  let me = null, signupMode = false, meInfo = {};
+  function showAuth(forceSignup) {
+    if (forceSignup !== undefined) signupMode = forceSignup;
     stopPolling();
     $('#app').classList.add('hidden');
     $('#auth').classList.remove('hidden');
-    $('#setupFields').classList.toggle('hidden', !setup);
-    $('#authBtn').textContent = setup ? 'Create admin account' : 'Log in';
-    $('#authHint').textContent = setup ? 'First time here — create the admin account for this CRM.' : 'Log in to your team inbox.';
+    const first = meInfo.needs_setup;
+    $('#signupFields').classList.toggle('hidden', !signupMode);
+    $('#authBtn').textContent = signupMode ? 'Create account' : 'Log in';
+    $('#authHint').textContent = first ? 'Welcome! Create the first (owner) account for this CRM.'
+      : signupMode ? 'Create your account, then connect your WhatsApp number.' : 'Log in to your WhatsApp inbox.';
+    $('#authForm [name=password]').autocomplete = signupMode ? 'new-password' : 'current-password';
+    const sw = $('#authSwitch');
+    if (first) sw.innerHTML = '';
+    else if (signupMode) sw.innerHTML = 'Already have an account? <button type="button" class="link" id="toLogin">Log in</button>';
+    else sw.innerHTML = meInfo.allow_signup ? 'New here? <button type="button" class="link" id="toSignup">Create an account</button>' : '';
+    const tl = $('#toLogin'), ts = $('#toSignup');
+    if (tl) tl.onclick = () => { $('#authErr').textContent = ''; showAuth(false); };
+    if (ts) ts.onclick = () => { $('#authErr').textContent = ''; showAuth(true); };
   }
   $('#authForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     $('#authErr').textContent = '';
     const body = Object.fromEntries(new FormData(e.target));
+    $('#authBtn').disabled = true;
     try {
-      await api(setupMode ? 'setup' : 'login', { body });
-      boot();
+      await api(signupMode ? 'signup' : 'login', { body });
+      e.target.reset();
+      await boot(signupMode ? 'connect' : null);
     } catch (err) { $('#authErr').textContent = err.message; }
+    $('#authBtn').disabled = false;
   });
-  $('#logout').addEventListener('click', async () => { await api('logout', { body: {} }).catch(() => {}); showAuth(false); });
+  $('#logout').addEventListener('click', async () => {
+    await api('logout', { body: {} }).catch(() => {});
+    me = null; chat.id = null;
+    meInfo = await api('me').catch(() => meInfo);
+    showAuth(false);
+  });
 
-  async function boot() {
-    const r = await api('me');
-    if (!r.user) return showAuth(r.needs_setup);
-    me = r.user;
-    document.title = (r.business_name || 'WhatsApp') + ' · CRM';
+  async function boot(startView) {
+    meInfo = await api('me');
+    if (!meInfo.account) return showAuth(meInfo.needs_setup);
+    me = meInfo.account;
+    document.title = (meInfo.business_name || 'WhatsApp') + ' · CRM';
     $('#auth').classList.add('hidden');
     $('#app').classList.remove('hidden');
-    $$('.admin-only').forEach((a) => a.classList.toggle('hidden', me.role !== 'admin'));
-    go(location.hash.slice(1) || 'inbox');
+    $$('.owner-only').forEach((a) => a.classList.toggle('hidden', me.role !== 'owner'));
+    $('#navConnect').classList.toggle('hidden', meInfo.connected);
+    $('#navMore').classList.toggle('hidden', meInfo.connected);
+    go(startView || location.hash.slice(1) || (meInfo.connected ? 'inbox' : 'connect'));
     startPolling();
   }
 
@@ -96,9 +125,21 @@
     current = view;
     if (location.hash.slice(1) !== view) history.replaceState(null, '', '#' + view);
     $$('.side a[data-view]').forEach((a) => a.classList.toggle('active', a.dataset.view === view));
+    $('#moreBtn').classList.toggle('active', ['templates', 'connect', 'settings', 'accounts'].includes(view));
     views[view]();
   }
   $$('.side a[data-view]').forEach((a) => a.addEventListener('click', () => go(a.dataset.view)));
+
+  // Phone layout: extra pages live under "More"
+  $('#moreBtn').addEventListener('click', () => {
+    const items = [['templates', '📋', 'Templates'], ['connect', '📱', meInfo.connected ? 'WhatsApp number' : 'Connect WhatsApp ⚠️'], ['settings', '⚙️', 'Settings']];
+    if (me && me.role === 'owner') items.push(['accounts', '🔑', 'Accounts']);
+    const card = modal(`<h2>More</h2><div class="more-list">${items.map(([v, i, t]) => `<a data-go="${v}">${i} ${t}</a>`).join('')}
+      <a id="mLogout">⎋ Log out</a></div><div class="modal-foot"><button class="btn" id="mClose">Close</button></div>`);
+    $$('[data-go]', card).forEach((a) => a.onclick = () => { closeModal(); go(a.dataset.go); });
+    $('#mLogout', card).onclick = () => { closeModal(); $('#logout').click(); };
+    $('#mClose', card).onclick = closeModal;
+  });
 
   // ---------------- polling (works on any shared host) ----------------
   let pollTimer = null;
@@ -180,7 +221,7 @@
         <button class="icon" id="attachBtn" title="Send photo, voice note, video or file">📎</button>
         <button class="icon" id="productBtn" title="Send a product">🛍️</button>
         <input type="file" id="fileInput" class="hidden" accept="image/jpeg,image/png,audio/*,video/mp4,video/3gpp,.pdf,.doc,.docx,.xls,.xlsx,.txt">
-        <textarea id="msgInput" rows="1" placeholder="Type a message  (Enter = send, Shift+Enter = new line)"></textarea>
+        <textarea id="msgInput" rows="1" placeholder="Type a message"></textarea>
         <button class="btn primary" id="sendBtn">Send</button>
       </div>`;
     $('#attachBtn').onclick = () => $('#fileInput').click();
@@ -200,6 +241,7 @@
     $('#rmAttach').onclick = () => { chat.file = null; $('#fileInput').value = ''; renderAttach(); };
   }
 
+  const sig = (m) => [m.status, m.media_file, m.error].join('|');
   function bubbleHtml(m) {
     const labels = ['📷 Photo', '🎤 Voice note', '🎵 Audio', '🎬 Video', 'Sticker'];
     let text = m.body || '';
@@ -220,7 +262,7 @@
       tick = { pending: '🕓', sent: '✓', delivered: '✓✓', read: '<span class="tick read">✓✓</span>', failed: '⚠️' }[m.status] || '';
     }
     const err = m.status === 'failed' ? `<div class="fail">Not delivered: ${esc(m.error || 'unknown error')}</div>` : '';
-    return `<div class="bubble ${m.direction} ${m.source === 'bot' ? 'bot' : ''}" data-id="${m.id}">${src}${mediaHtml}${esc(text)}${err}
+    return `<div class="bubble ${m.direction} ${m.source === 'bot' ? 'bot' : ''}" data-id="${m.id}" data-sig="${esc(sig(m))}">${src}${mediaHtml}${esc(text)}${err}
       <div class="foot">${new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} <span class="st">${tick}</span></div></div>`;
   }
 
@@ -240,14 +282,10 @@
       chat.lastId = Math.max(chat.lastId, m.id);
     }
     if (html) box.insertAdjacentHTML('beforeend', html);
-    // live status ticks + media that finished downloading
-    for (const s of r.statuses) {
-      const el = box.querySelector(`[data-id="${s.id}"] .st`);
-      if (el) el.innerHTML = { pending: '🕓', sent: '✓', delivered: '✓✓', read: '<span class="tick read">✓✓</span>', failed: '⚠️' }[s.status] || '';
-    }
-    if (chat.lastId && r.messages.length === 0) {
-      // refresh incoming media placeholders occasionally
-      $$('.bubble.in', box).forEach((b) => { if (b.textContent.includes('(downloading…)')) { chat.lastId = Math.min(chat.lastId, Number(b.dataset.id) - 1); } });
+    // live ✓✓ ticks, errors and photos / voice notes that finished downloading
+    for (const m of r.recent || []) {
+      const el = box.querySelector(`[data-id="${m.id}"]`);
+      if (el && el.dataset.sig !== sig(m)) el.outerHTML = bubbleHtml(m);
     }
     if (html && atBottom) box.scrollTop = box.scrollHeight;
     renderChatHead(r.contact);
@@ -263,7 +301,9 @@
       <div class="who"><b>${esc(displayName(c))}</b><span class="muted">+${esc(c.wa_id)} ${c.profile_name && c.name ? '· ' + esc(c.profile_name) : ''}</span></div>
       ${c.opted_out ? '<span class="pill red">Opted out</span>' : ''}
       <span class="pill ${c.window_open ? '' : 'amber'}" title="WhatsApp lets you send normal messages only within 24h of the customer's last message">${c.window_open ? '🟢 24h window open' : '🟠 Window closed'}</span>
-      <button class="btn small" id="botToggle">${c.bot_paused ? '▶️ Resume bot' : '⏸ Take over (pause bot)'}</button>`;
+      <button class="btn small" id="botToggle">${c.bot_paused ? '▶️ Resume bot' : '⏸ Take over'}</button>
+      <button class="btn small info-btn" id="infoBtn" title="Contact details">ℹ️</button>`;
+    $('#infoBtn').onclick = () => { const card = modal('<div id="panelM"></div><div class="modal-foot"><button class="btn" id="pmClose">Close</button></div>'); renderPanel(c, $('#panelM', card)); $('#pmClose', card).onclick = closeModal; };
     $('#backBtn').onclick = () => { $('#inbox').classList.remove('chat-open'); chat.id = null; };
     $('#botToggle').onclick = () => updateContact({ id: c.id, bot_paused: c.bot_paused ? 0 : 1 }, c.bot_paused ? 'Bot resumed for this chat' : 'Bot paused — you are handling this chat');
     $('#windowBar').innerHTML = c.window_open ? '' : `<div class="window-closed"><span>More than 24h since this customer last wrote. WhatsApp only allows an <b>approved template</b> now — the customer's reply reopens the chat.</span><button class="btn small primary" id="tplBtn">Send template</button></div>`;
@@ -272,8 +312,8 @@
     renderPanel(c);
   }
 
-  function renderPanel(c) {
-    const p = $('#panel');
+  function renderPanel(c, target) {
+    const p = target || $('#panel');
     if (!p) return;
     p.innerHTML = `
       <div class="avatar big-avatar">${esc(initials(c))}</div>
@@ -288,8 +328,9 @@
         <button class="btn primary wide">Save contact</button>
       </form>
       <p class="muted" style="font-size:12px">First contact: ${c.created_at ? new Date(c.created_at).toLocaleString() : '-'}</p>`;
-    $('#contactForm').onsubmit = (e) => {
+    $('#contactForm', p).onsubmit = (e) => {
       e.preventDefault();
+      if (target) closeModal();
       const f = new FormData(e.target);
       updateContact({ id: c.id, name: f.get('name'), stage: f.get('stage'), tags: f.get('tags'), notes: f.get('notes'), bot_paused: f.get('bot_paused') ? 1 : 0, opted_out: f.get('opted_out') ? 1 : 0 }, 'Saved');
     };
@@ -313,9 +354,9 @@
     btn.disabled = true;
     try {
       if (chat.file) {
-        const fd = new FormData();
-        fd.append('contact_id', chat.id); fd.append('text', text); fd.append('file', chat.file);
-        await api('send', { form: fd });
+        toast('Uploading…');
+        const file = await upload(chat.file);
+        await api('send', { body: { contact_id: chat.id, text, file, filename: chat.file.name } });
         chat.file = null; $('#fileInput').value = ''; renderAttach();
       } else {
         await api('send', { body: { contact_id: chat.id, text } });
@@ -393,7 +434,7 @@
       <div class="page-head"><div class="grow"><h2>Contacts</h2><p class="muted">Everyone who has messaged your WhatsApp number.</p></div>
         <input id="cSearch" placeholder="Search…" style="max-width:240px">
         <select id="cStage" style="max-width:160px"><option value="">All stages</option>${STAGES.map((s) => `<option>${s}</option>`).join('')}</select>
-        ${me.role === 'admin' ? '<a class="btn" href="api.php?action=export_contacts">⬇ Export CSV</a>' : ''}</div>
+        <a class="btn" href="/api/export_contacts">⬇ Export CSV</a></div>
       <div class="stats" id="stats"></div>
       <div id="cTable" class="card" style="padding:0;overflow:auto"></div></div>`;
     api('stats').then((s) => {
@@ -407,7 +448,7 @@
       $('#cTable').innerHTML = list.length ? `<table><tr><th>Name</th><th>Phone</th><th>Stage</th><th>Tags</th><th>Last message</th><th></th></tr>
         ${list.map((c) => `<tr><td><b>${esc(displayName(c))}</b>${c.opted_out ? ' <span class="pill red">opted out</span>' : ''}${c.bot_paused ? ' <span class="pill amber">human</span>' : ''}</td>
           <td>+${esc(c.wa_id)}</td><td>${stagePill(c.stage)}</td><td>${esc(c.tags)}</td><td>${fmtTime(c.last_message_at)}</td>
-          <td style="white-space:nowrap"><button class="btn small" data-open="${c.id}">Open chat</button> ${me.role === 'admin' ? `<button class="btn small danger" data-del="${c.id}">Delete</button>` : ''}</td></tr>`).join('')}</table>`
+          <td style="white-space:nowrap"><button class="btn small" data-open="${c.id}">Open chat</button> <button class="btn small danger" data-del="${c.id}">Delete</button></td></tr>`).join('')}</table>`
         : '<div class="empty">No contacts.</div>';
       $$('[data-open]').forEach((b) => b.onclick = () => { chat.id = Number(b.dataset.open); go('inbox'); });
       $$('[data-del]').forEach((b) => b.onclick = async () => {
@@ -423,7 +464,7 @@
   // PRODUCTS
   // =====================================================================
   views.products = async () => {
-    const admin = me.role === 'admin';
+    const admin = true;
     $('#view').innerHTML = `<div class="page">
       <div class="page-head"><div class="grow"><h2>Products</h2><p class="muted">When a customer types a product name or keyword, the bot sends its photo + details, video, recorded voice note and brochure automatically.</p></div>
       ${admin ? '<button class="btn primary" id="addP">＋ Add product</button>' : ''}</div>
@@ -479,10 +520,17 @@
     $('#pForm', card).onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      if (p.id) fd.append('id', p.id);
-      if (!fd.get('active')) fd.append('active', '0');
+      const body = { id: p.id, active: Boolean(fd.get('active')) };
+      for (const k of ['name', 'price', 'sku', 'link', 'description', 'keywords', 'sort']) body[k] = fd.get(k);
       $('#pSave', card).disabled = true; $('#pSave', card).textContent = 'Uploading…';
-      try { await api('product_save', { form: fd }); closeModal(); toast('Product saved'); views.products(); }
+      try {
+        for (const kind of ['image', 'audio', 'video', 'document']) {
+          const f = fd.get(kind);
+          if (f && f.size) body[kind + '_file'] = await upload(f, kind);
+          else if (fd.get('remove_' + kind)) body[kind + '_file'] = null;
+        }
+        await api('product_save', { body }); closeModal(); toast('Product saved'); views.products();
+      }
       catch (err) { $('#pErr', card).textContent = err.message; $('#pSave', card).disabled = false; $('#pSave', card).textContent = 'Save product'; }
     };
   }
@@ -505,7 +553,7 @@
   };
 
   views.rules = async () => {
-    const admin = me.role === 'admin';
+    const admin = true;
     $('#view').innerHTML = `<div class="page">
       <div class="page-head"><div class="grow"><h2>Automation flows</h2><p class="muted">Your rules run first (top to bottom). If none matches, the built-in flow handles the message.</p></div>
       ${admin ? '<button class="btn primary" id="addR">＋ New rule</button>' : ''}</div>
@@ -592,9 +640,8 @@
         });
         $$('[data-up]', el).forEach((inp) => inp.onchange = async () => {
           if (!inp.files[0]) return;
-          const fd = new FormData(); fd.append('kind', inp.dataset.up); fd.append('file', inp.files[0]);
           toast('Uploading…');
-          try { const r = await api('upload', { form: fd }); a.file = r.file; a.filename = inp.files[0].name; toast('Uploaded'); draw(); } catch (e) { fail(e); inp.value = ''; }
+          try { a.file = await upload(inp.files[0], inp.dataset.up); a.filename = inp.files[0].name; toast('Uploaded'); draw(); } catch (e) { fail(e); inp.value = ''; }
         });
         $('[data-rm]', el).onclick = () => { actions.splice(i, 1); draw(); };
         $$('[data-mv]', el).forEach((b) => b.onclick = () => { const j = i + Number(b.dataset.mv); [actions[i], actions[j]] = [actions[j], actions[i]]; draw(); });
@@ -630,7 +677,88 @@
   };
 
   // =====================================================================
-  // SETTINGS
+  // CONNECT WHATSAPP NUMBER
+  // =====================================================================
+  views.connect = async () => {
+    $('#view').innerHTML = '<div class="page"><div class="card">Loading…</div></div>';
+    let r;
+    try { r = await api('settings'); } catch (e) { return fail(e); }
+    const s = r.settings;
+    const isLocal = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
+    const webhookBox = `
+      <h3>Webhook (paste these in Meta)</h3>
+      <p class="muted" style="margin-top:0">Meta → your app → <b>WhatsApp → Configuration → Webhook → Edit</b>. Paste both values, click <b>Verify and save</b>, then under <b>Webhook fields</b> subscribe to <b>messages</b>.</p>
+      <label>Callback URL</label><div class="copy"><input readonly value="${esc(r.webhook_url)}" id="whUrl"><button type="button" class="btn small" data-copy="whUrl">Copy</button></div>
+      <label>Verify token</label><div class="copy"><input readonly value="${esc(s.verify_token)}" id="whTok"><button type="button" class="btn small" data-copy="whTok">Copy</button></div>
+      ${isLocal ? `<div class="note warn">You're running on your own computer, so Meta can't reach <b>${esc(location.host)}</b> from the internet. To receive messages, run it in the cloud (Render), or start a free tunnel on this computer —
+        <code>npx cloudflared tunnel --url http://localhost:${esc(location.port || 80)}</code> — and paste <i>https://…trycloudflare.com</i><b>/webhook</b> as the Callback URL.</div>`
+        : !r.webhook_url.startsWith('https://') ? '<div class="note warn">Meta needs an <b>https://</b> address. Turn on SSL for your domain.</div>' : ''}`;
+
+    const form = `
+      <form id="cForm">
+        <div class="grid2">
+          <label>Phone number ID<input name="phone_number_id" value="${esc(s.phone_number_id)}" placeholder="e.g. 106540352242922" inputmode="numeric" required></label>
+          <label>WhatsApp Business Account ID<input name="waba_id" value="${esc(s.waba_id)}" placeholder="e.g. 102290129340398" inputmode="numeric"></label>
+        </div>
+        <label>Access token<input name="access_token" value="${esc(s.access_token)}" placeholder="EAAG…" required autocomplete="off"></label>
+        <label>App secret <span class="muted">(recommended — proves messages really come from Meta)</span><input name="app_secret" value="${esc(s.app_secret)}" autocomplete="off"></label>
+        <p class="err" id="cErr"></p>
+        <button class="btn primary wide" id="cBtn">${r.connected ? 'Save & re-check' : '📱 Connect my WhatsApp number'}</button>
+      </form>`;
+
+    $('#view').innerHTML = `<div class="page"><div style="max-width:820px">
+      <div class="page-head"><div class="grow"><h2>Connect your WhatsApp number</h2><p class="muted">Uses Meta's official WhatsApp Business Platform — safe for your business number.</p></div></div>
+      ${r.connected ? `
+        <div class="card">
+          <div class="conn-ok"><div class="big">✅</div><div class="grow"><b>Connected: ${esc(s.display_phone || 'WhatsApp number')}</b><div class="muted" id="connInfo">Checking status…</div></div>
+            <button class="btn small danger" id="discBtn">Disconnect</button></div>
+          ${webhookBox}
+          <details style="margin-top:16px"><summary><b>Change connection details</b></summary>${form}</details>
+        </div>` : `
+        <div class="card">
+          <h3 style="margin-top:0">Step 1 · Get your number's details from Meta</h3>
+          <ol class="steps-list">
+            <li>Open <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> → <b>Create app</b> → type <b>Business</b> → add <b>WhatsApp</b>.</li>
+            <li><b>WhatsApp → API Setup</b> → <b>Add phone number</b> → enter your business number and verify it with the SMS / call code.</li>
+            <li>On the same page copy the <b>Phone number ID</b> and <b>WhatsApp Business Account ID</b>.</li>
+            <li>Make a token that never expires: <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noopener">Business settings → System users</a> → Add → <b>Add assets</b> (your app) → <b>Generate token</b> with <i>whatsapp_business_messaging</i> + <i>whatsapp_business_management</i>.</li>
+            <li><b>App settings → Basic</b> → copy the <b>App secret</b>.</li>
+          </ol>
+          <div class="note">💡 A number on the official API can't be logged in to the normal WhatsApp app at the same time — unless Meta onboards it in <b>coexistence</b> mode with the WhatsApp Business app.</div>
+          <h3>Step 2 · Paste them here</h3>
+          ${form}
+        </div>
+        <div class="card" style="margin-top:14px"><h3 style="margin-top:0">Step 3 · Tell Meta where to send messages</h3>${webhookBox}</div>`}
+    </div></div>`;
+
+    $$('[data-copy]').forEach((b) => b.onclick = () => { const i = $('#' + b.dataset.copy); i.select(); navigator.clipboard?.writeText(i.value); toast('Copied'); });
+    $('#cForm').onsubmit = async (e) => {
+      e.preventDefault();
+      $('#cErr').textContent = '';
+      $('#cBtn').disabled = true; $('#cBtn').textContent = 'Checking with WhatsApp…';
+      try {
+        const res = await api('connect', { body: Object.fromEntries(new FormData(e.target)) });
+        toast(`Connected ${res.info.display_phone_number || ''} ✅`);
+        $('#navConnect').classList.add('hidden'); $('#navMore').classList.add('hidden');
+        meInfo.connected = true;
+        views.connect();
+      } catch (err) { $('#cErr').textContent = err.message; $('#cBtn').disabled = false; $('#cBtn').textContent = 'Try again'; }
+    };
+    if (r.connected) {
+      $('#discBtn').onclick = async () => {
+        if (!confirm('Disconnect this WhatsApp number? Chats and products are kept.')) return;
+        try { await api('disconnect', { body: {} }); meInfo.connected = false; $('#navConnect').classList.remove('hidden'); $('#navMore').classList.remove('hidden'); views.connect(); } catch (e) { fail(e); }
+      };
+      api('test_connection', { body: {} }).then((x) => {
+        const i = x.info;
+        const q = { GREEN: '🟢 High', YELLOW: '🟡 Medium', RED: '🔴 Low' }[i.quality_rating] || i.quality_rating || '?';
+        $('#connInfo').innerHTML = `${esc(i.verified_name || '')} · Quality: <b>${q}</b> · Limit: ${esc(i.messaging_limit_tier || '?')}`;
+      }).catch((e) => { $('#connInfo').innerHTML = `<span class="err">⚠️ ${esc(e.message)}</span>`; });
+    }
+  };
+
+  // =====================================================================
+  // SETTINGS (bot replies, safety, password)
   // =====================================================================
   views.settings = async () => {
     $('#view').innerHTML = '<div class="page"><div class="card">Loading…</div></div>';
@@ -638,113 +766,109 @@
     try { r = await api('settings'); } catch (e) { return fail(e); }
     const s = r.settings;
     const field = (k, label, opts = {}) => {
-      const v = s[k] || { value: '' };
-      const dis = v.env ? 'disabled title="Set by environment variable on the server"' : '';
-      if (opts.area) return `<label>${label}<textarea name="${k}" rows="${opts.rows || 3}" ${dis}>${esc(v.value)}</textarea></label>`;
-      if (opts.check) return `<label class="check"><input type="checkbox" name="${k}" ${v.value === '1' ? 'checked' : ''} ${dis}> ${label}</label>`;
-      return `<label>${label}${v.env ? ' <span class="pill gray">from server env</span>' : ''}<input name="${k}" value="${esc(v.value)}" ${opts.type ? `type="${opts.type}"` : ''} ${dis} placeholder="${esc(opts.ph || '')}"></label>`;
+      const v = s[k] ?? '';
+      if (opts.area) return `<label>${label}<textarea name="${k}" rows="${opts.rows || 3}">${esc(v)}</textarea></label>`;
+      if (opts.check) return `<label class="check"><input type="checkbox" name="${k}" ${v === '1' ? 'checked' : ''}> ${label}</label>`;
+      return `<label>${label}<input name="${k}" value="${esc(v)}" ${opts.type ? `type="${opts.type}"` : ''}></label>`;
     };
-    $('#view').innerHTML = `<div class="page"><div style="max-width:860px">
-      <div class="page-head"><div class="grow"><h2>Settings</h2></div></div>
+    $('#view').innerHTML = `<div class="page"><div style="max-width:820px">
+      <div class="page-head"><div class="grow"><h2>Settings</h2><p class="muted">Signed in as <b>${esc(me.username)}</b></p></div></div>
       <form id="sForm">
       <div class="card">
-        <h3 style="margin-top:0">1 · Connect WhatsApp (official Cloud API)</h3>
-        <div class="note">In <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">Meta for Developers</a> → your app → <b>WhatsApp → Configuration</b>, paste these two values into <b>Webhook</b>, then subscribe to the <b>messages</b> field.</div>
-        <label>Callback URL</label><div class="copy"><input readonly value="${esc(r.webhook_url)}" id="whUrl"><button type="button" class="btn small" data-copy="whUrl">Copy</button></div>
-        <label>Verify token</label><div class="copy"><input readonly value="${esc(s.verify_token.value)}" id="whTok"><button type="button" class="btn small" data-copy="whTok">Copy</button></div>
-        ${r.webhook_url.startsWith('http://') && !/localhost|127\.0\.0\.1/.test(r.webhook_url) ? '<div class="note warn">Meta needs <b>https://</b>. Turn on SSL in cPanel (AutoSSL / Let\'s Encrypt) and open this page via https.</div>' : ''}
-        <div class="grid2">
-          ${field('phone_number_id', 'Phone number ID', { ph: 'from WhatsApp → API Setup' })}
-          ${field('waba_id', 'WhatsApp Business Account ID', { ph: 'needed for templates' })}
-        </div>
-        ${field('access_token', 'Permanent access token (System User token)', { ph: 'EAAG…' })}
-        <div class="grid2">
-          ${field('app_secret', 'App secret (verifies webhooks really come from Meta)', { ph: 'App settings → Basic' })}
-          ${field('graph_version', 'Graph API version')}
-        </div>
-        <div class="row" style="margin-top:12px"><button type="button" class="btn" id="testConn">Test connection</button><span id="connInfo" class="muted"></span></div>
-      </div>
-      <div class="card" style="margin-top:14px">
-        <h3 style="margin-top:0">2 · Bot replies</h3>
+        <h3 style="margin-top:0">Bot replies</h3>
         ${field('business_name', 'Business name')}
         ${field('bot_enabled', 'Bot is ON (auto-replies)', { check: true })}
         ${field('welcome_enabled', 'Send welcome message + product list to new customers', { check: true })}
         ${field('welcome_text', 'Welcome message', { area: true })}
         <div class="grid2">${field('menu_header', 'Product list header')}${field('menu_body', 'Product list text')}</div>
-        ${field('menu_keywords', 'Words that open the product list (exact message)')}
+        ${field('menu_keywords', 'Words that open the product list (whole message)')}
         ${field('handoff_keywords', 'Words that hand the chat to a person')}
         ${field('handoff_text', 'Reply when handing over', { area: true, rows: 2 })}
         ${field('fallback_enabled', "Reply when the bot doesn't understand", { check: true })}
         ${field('fallback_text', 'Fallback reply', { area: true, rows: 2 })}
+        <p class="muted" style="font-size:12.5px">Use {{name}} for the customer's name and {{business}} for your business name.</p>
       </div>
       <div class="card" style="margin-top:14px">
-        <h3 style="margin-top:0">3 · Keep your number safe</h3>
-        <div class="note">These limits follow WhatsApp Business policy: replies only inside the 24h window, templates outside it, instant opt-out, no reply loops. Your quality rating stays high when customers don't block or report you.</div>
-        <div class="grid2">
-          ${field('optout_keywords', 'Opt-out words')}${field('optin_keywords', 'Opt back in words')}
-        </div>
+        <h3 style="margin-top:0">Keep your number safe</h3>
+        <div class="note">These follow WhatsApp's Business policy: replies only inside the 24-hour window, templates outside it, instant opt-out and no reply loops. Numbers get restricted when customers block or report them — keep messages useful and wanted.</div>
+        <div class="grid2">${field('optout_keywords', 'Opt-out words')}${field('optin_keywords', 'Opt back in words')}</div>
         ${field('optout_text', 'Opt-out confirmation', { area: true, rows: 2 })}
         ${field('optin_text', 'Opt-in confirmation', { area: true, rows: 2 })}
         <div class="grid2">
           ${field('max_bot_msgs_per_min', 'Max bot messages per customer per minute', { type: 'number' })}
           ${field('send_delay_ms', 'Pause between bot messages (ms)', { type: 'number' })}
-          ${field('fallback_cooldown_min', 'Fallback reply at most once every (minutes)', { type: 'number' })}
+          ${field('fallback_cooldown_min', 'Fallback at most once every (minutes)', { type: 'number' })}
         </div>
-        ${field('mark_as_read', 'Show blue ticks to customers when a message arrives', { check: true })}
+        ${field('mark_as_read', 'Show blue ticks to customers when their message arrives', { check: true })}
       </div>
-      <div class="row" style="margin:16px 0 40px"><button class="btn primary">Save settings</button></div>
-      </form></div></div>`;
-    $$('[data-copy]').forEach((b) => b.onclick = () => { navigator.clipboard.writeText($('#' + b.dataset.copy).value); toast('Copied'); });
-    $('#testConn').onclick = async () => {
-      $('#connInfo').textContent = 'Checking…';
-      try {
-        const i = (await api('test_connection', { body: {} })).info;
-        $('#connInfo').innerHTML = `✅ Connected: <b>${esc(i.verified_name || '')}</b> ${esc(i.display_phone_number || '')} · quality <b>${esc(i.quality_rating || '?')}</b> · limit ${esc(i.messaging_limit_tier || '?')}`;
-      } catch (e) { $('#connInfo').innerHTML = `<span class="err">❌ ${esc(e.message)}</span> <span class="muted">(save settings first)</span>`; }
-    };
+      <div class="row" style="margin:16px 0"><button class="btn primary">Save settings</button></div>
+      </form>
+      <form id="pwForm" class="card" style="margin-bottom:40px">
+        <h3 style="margin-top:0">Change password</h3>
+        <div class="grid2"><label>Current password<input name="current" type="password" required autocomplete="current-password"></label>
+          <label>New password<input name="password" type="password" minlength="6" required autocomplete="new-password"></label></div>
+        <button class="btn" style="margin-top:12px">Update password</button>
+      </form>
+    </div></div>`;
     $('#sForm').onsubmit = async (e) => {
       e.preventDefault();
       const body = {};
-      $$('#sForm [name]').forEach((el) => { if (!el.disabled) body[el.name] = el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value; });
+      $$('#sForm [name]').forEach((el) => { body[el.name] = el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value; });
       try { await api('settings_save', { body }); toast('Settings saved'); } catch (err) { fail(err); }
+    };
+    $('#pwForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api('password', { body: Object.fromEntries(new FormData(e.target)) }); e.target.reset(); toast('Password updated'); } catch (err) { fail(err); }
     };
   };
 
   // =====================================================================
-  // TEAM
+  // ACCOUNTS (owner only)
   // =====================================================================
-  views.team = async () => {
-    $('#view').innerHTML = `<div class="page"><div style="max-width:760px">
-      <div class="page-head"><div class="grow"><h2>Team</h2><p class="muted">Agents can chat and manage contacts. Admins can also change products, flows and settings.</p></div>
-      <button class="btn primary" id="addU">＋ Add member</button></div><div id="ulist" class="card">Loading…</div></div></div>`;
-    $('#addU').onclick = () => userModal({ role: 'agent' });
+  views.accounts = async () => {
+    if (me.role !== 'owner') return go('inbox');
+    $('#view').innerHTML = `<div class="page"><div style="max-width:900px">
+      <div class="page-head"><div class="grow"><h2>Accounts</h2><p class="muted">Each account has its own login, its own WhatsApp number, chats, products and flows.</p></div>
+        <button class="btn primary" id="addA">＋ Create account</button></div>
+      <div class="card" style="margin-bottom:14px"><label class="check" style="margin:0"><input type="checkbox" id="allowSignup"> Anyone can create an account from the login page</label></div>
+      <div id="alist" class="card">Loading…</div></div></div>`;
+    $('#addA').onclick = accountModal;
     try {
-      const users = (await api('users')).users;
-      $('#ulist').outerHTML = `<table><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr>${users.map((u) => `<tr><td>${esc(u.name || '')}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td>
-        <td style="text-align:right"><button class="btn small" data-edit="${u.id}">Edit</button> ${u.id !== me.id ? `<button class="btn small danger" data-del="${u.id}">Remove</button>` : ''}</td></tr>`).join('')}</table>`;
-      $$('[data-edit]').forEach((b) => b.onclick = () => userModal(users.find((u) => u.id === Number(b.dataset.edit))));
+      const r = await api('accounts');
+      $('#allowSignup').checked = r.allow_signup;
+      $('#allowSignup').onchange = async (e) => {
+        try { await api('signup_toggle', { body: { allow_signup: e.target.checked } }); toast(e.target.checked ? 'Sign-up is open' : 'Sign-up is closed'); } catch (err) { fail(err); }
+      };
+      $('#alist').outerHTML = `<div class="card" style="padding:0;overflow:auto"><table><tr><th>Username</th><th>Business</th><th>WhatsApp</th><th>Contacts</th><th></th></tr>${r.accounts.map((a) => `
+        <tr><td><b>${esc(a.username)}</b> ${a.role === 'owner' ? '<span class="pill">owner</span>' : ''}<div class="muted" style="font-size:12px">${esc(a.name || '')}</div></td>
+        <td>${esc(a.business || '')}</td><td>${a.connected ? '✅ ' + esc(a.phone || 'connected') : '<span class="muted">not connected</span>'}</td><td>${a.contacts}</td>
+        <td style="white-space:nowrap;text-align:right"><button class="btn small" data-pw="${a.id}">Reset password</button> ${a.id !== me.id ? `<button class="btn small danger" data-del="${a.id}">Delete</button>` : ''}</td></tr>`).join('')}</table></div>`;
+      $$('[data-pw]').forEach((b) => b.onclick = async () => {
+        const pw = prompt('New password (min 6 characters):');
+        if (!pw) return;
+        try { await api('account_password', { body: { id: Number(b.dataset.pw), password: pw } }); toast('Password changed'); } catch (e) { fail(e); }
+      });
       $$('[data-del]').forEach((b) => b.onclick = async () => {
-        if (!confirm('Remove this team member?')) return;
-        try { await api('user_delete', { body: { id: Number(b.dataset.del) } }); views.team(); } catch (e) { fail(e); }
+        if (!confirm('Delete this account and ALL its chats, contacts and products? This cannot be undone.')) return;
+        try { await api('account_delete', { body: { id: Number(b.dataset.del) } }); views.accounts(); } catch (e) { fail(e); }
       });
     } catch (e) { fail(e); }
   };
-  function userModal(u) {
-    const card = modal(`<h2>${u.id ? 'Edit member' : 'Add team member'}</h2><form id="uForm">
-      <label>Name<input name="name" value="${esc(u.name || '')}"></label>
-      <label>Email<input name="email" type="email" value="${esc(u.email || '')}" ${u.id ? 'disabled' : 'required'}></label>
-      <label>${u.id ? 'New password (leave empty to keep)' : 'Password'}<input name="password" type="password" minlength="8" ${u.id ? '' : 'required'}></label>
-      <label>Role<select name="role"><option value="agent" ${u.role === 'agent' ? 'selected' : ''}>Agent</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select></label>
-      <p class="err" id="uErr"></p><div class="modal-foot"><button type="button" class="btn" id="uCancel">Cancel</button><button class="btn primary">Save</button></div></form>`);
-    $('#uCancel', card).onclick = closeModal;
-    $('#uForm', card).onsubmit = async (e) => {
+  function accountModal() {
+    const card = modal(`<h2>Create account</h2><form id="aForm">
+      <label>Business name<input name="business"></label>
+      <label>Person's name<input name="name"></label>
+      <label>Username<input name="username" required autocapitalize="none"></label>
+      <label>Password<input name="password" type="password" minlength="6" required autocomplete="new-password"></label>
+      <p class="err" id="aErr"></p><div class="modal-foot"><button type="button" class="btn" id="aCancel">Cancel</button><button class="btn primary">Create</button></div></form>`);
+    $('#aCancel', card).onclick = closeModal;
+    $('#aForm', card).onsubmit = async (e) => {
       e.preventDefault();
-      const body = Object.fromEntries(new FormData(e.target));
-      if (u.id) body.id = u.id;
-      try { await api('user_save', { body }); closeModal(); toast('Saved'); views.team(); } catch (err) { $('#uErr', card).textContent = err.message; }
+      try { await api('account_create', { body: Object.fromEntries(new FormData(e.target)) }); closeModal(); toast('Account created'); views.accounts(); }
+      catch (err) { $('#aErr', card).textContent = err.message; }
     };
   }
 
   window.addEventListener('hashchange', () => { if (me) go(location.hash.slice(1)); });
-  boot().catch((e) => { document.body.innerHTML = `<div class="empty"><div><h2>Can't reach the server</h2><p>${esc(e.message)}</p><p>Make sure this folder is served by PHP (cPanel, or <code>php -S localhost:8000</code>).</p></div></div>`; });
+  boot().catch((e) => { document.body.innerHTML = `<div class="empty"><div><h2>Can't reach the server</h2><p>${esc(e.message)}</p><p>Start it with <code>node server.js</code> and reload this page.</p></div></div>`; });
 })();
