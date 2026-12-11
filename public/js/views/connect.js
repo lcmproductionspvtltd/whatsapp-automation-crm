@@ -43,7 +43,15 @@ views.connect = async () => {
       "Meta's official WhatsApp Business Platform — the safe way to automate a business number.",
     ),
     r.connected
-      ? `
+      ? `${tabBar(
+          [
+            ['status', 'check', 'Status'],
+            ['webhook', 'refresh', 'Webhook'],
+            ['details', 'key', 'Connection details'],
+          ],
+          'status',
+        )}
+      <div data-panel="status">
       <div class="card">
         <div class="conn-ok"><div class="big">${ic('check', 'lg')}</div><div class="grow"><b style="font-size:17px">${esc(s.display_phone || 'Connected')}</b><div class="muted small" id="connInfo"><span class="spin" style="width:12px;height:12px"></span> Checking status…</div></div>
           <button class="btn sm danger" id="discBtn">${ic('x', 'sm')}<span class="hide-sm">Disconnect</span></button></div>
@@ -59,8 +67,13 @@ views.connect = async () => {
         <button class="btn sm" id="reSync" style="margin-top:14px">${ic('refresh', 'sm')} Import contacts &amp; chat history again</button></div>`
           : ''
       }
-      ${!meInfo.meta || s.coexistence !== '1' ? `<div class="card"><div class="card-head"><div class="ico">${ic('refresh')}</div><h3>Webhook</h3></div>${webhook}</div>` : ''}
-      <div class="card"><details><summary style="cursor:pointer;font-weight:650">Change connection details</summary>${form}</details></div>`
+      </div>
+      <div data-panel="webhook"><div class="card"><div class="card-head"><div class="ico">${ic('refresh')}</div><h3>Webhook</h3></div>${
+        meInfo.meta && s.coexistence === '1'
+          ? `<p class="muted" style="margin-top:6px">Connected with Meta's one-click signup — the webhook is set up for you.</p>`
+          : webhook
+      }</div></div>
+      <div data-panel="details"><div class="card"><div class="card-head"><div class="ico">${ic('key')}</div><div class="grow"><h3>Connection details</h3><p class="muted small">Change only if Meta gave you a new token or number.</p></div></div>${form}</div></div>`
       : `
       ${
         meInfo.meta
@@ -74,7 +87,15 @@ views.connect = async () => {
       <details class="card"><summary style="cursor:pointer;font-weight:650">Or connect manually with your own token</summary>`
           : ''
       }
-      <div class="card"><div class="card-head"><div class="ico">${ic('phone')}</div><h3>1 · Get your number's details from Meta</h3></div>
+      ${tabBar(
+        [
+          ['m1', 'phone', '1 · Get details'],
+          ['m2', 'key', '2 · Paste here'],
+          ['m3', 'refresh', '3 · Webhook'],
+        ],
+        'm1',
+      )}
+      <div data-panel="m1"><div class="card"><div class="card-head"><div class="ico">${ic('phone')}</div><h3>Get your number's details from Meta</h3></div>
         <ol class="steps">
           <li><span>Open <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> → <b>Create app</b> → type <b>Business</b> → add <b>WhatsApp</b>.</span></li>
           <li><span><b>WhatsApp → API Setup → Add phone number</b> — enter your business number and verify it with the SMS or call code.</span></li>
@@ -83,13 +104,18 @@ views.connect = async () => {
           <li><span><b>App settings → Basic</b> → copy the <b>App secret</b>.</span></li>
         </ol>
         <div class="note">${ic('info', 'sm')}<span>A number on the official API can't also be logged in to the normal WhatsApp app — unless Meta onboards it in <b>coexistence</b> mode with the WhatsApp Business app.</span></div>
-      </div>
-      <div class="card"><div class="card-head"><div class="ico">${ic('key')}</div><h3>2 · Paste them here</h3></div>${form}</div>
-      <div class="card"><div class="card-head"><div class="ico">${ic('refresh')}</div><h3>3 · Tell Meta where to send messages</h3></div>${webhook}</div>
+        <div class="row" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn primary" data-next="m2">I have them ${ic('right', 'sm')}</button></div>
+      </div></div>
+      <div data-panel="m2"><div class="card"><div class="card-head"><div class="ico">${ic('key')}</div><h3>Paste them here</h3></div>${form}</div></div>
+      <div data-panel="m3"><div class="card"><div class="card-head"><div class="ico">${ic('refresh')}</div><h3>Tell Meta where to send messages</h3></div>${webhook}</div></div>
       ${meInfo.meta ? '</details>' : ''}`,
     true,
   );
 
+  const showTab = bindTabs($('#view'));
+  if ($('.tabs [data-tab=status]')) showTab('status');
+  else if ($('.tabs [data-tab=m1]')) showTab('m1');
+  $$('[data-next]').forEach((b) => (b.onclick = () => showTab(b.dataset.next)));
   $$('[data-copy]').forEach(
     (b) =>
       (b.onclick = () => {
@@ -160,7 +186,7 @@ views.connect = async () => {
           i.quality_rating || 'Unknown',
         ];
         $('#connInfo').innerHTML =
-          `${esc(i.verified_name || '')} · Quality <span class="pill ${q[0]}">${q[1]}</span> · Limit ${esc((i.messaging_limit_tier || '?').replace('TIER_', ''))}/day`;
+          `${esc(i.verified_name || '')} · Quality <span class="pill ${q[0]}">${q[1]}</span> ${i.messaging_limit_tier ? ` · Up to ${esc(i.messaging_limit_tier.replace('TIER_', '').replace('UNLIMITED', 'unlimited'))} new chats/day` : ''}`;
       })
       .catch((e) => {
         $('#connInfo').innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`;

@@ -239,6 +239,15 @@ async function sendAnswer(ws, c, ans, extra) {
   if (text) await say(ws, c, { type: 'text', text }, extra);
   if (ans.voice) await say(ws, c, { type: 'audio', file: ans.voice });
   if (ans.image) await say(ws, c, { type: 'image', file: ans.image });
+  if (ans.file) {
+    // attachment: photo, video or document (price list PDF, size chart …)
+    const kind = /\.(jpe?g|png)$/i.test(ans.file) ? 'image' : /\.(mp4|3gp)$/i.test(ans.file) ? 'video' : 'document';
+    await say(ws, c, {
+      type: kind,
+      file: ans.file,
+      filename: kind === 'document' ? ans.filename || ans.file : undefined,
+    });
+  }
 }
 
 /** Answer one question (intent) about a product. Returns true if something was sent. */

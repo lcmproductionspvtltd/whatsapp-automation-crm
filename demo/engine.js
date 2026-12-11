@@ -187,7 +187,7 @@ function pick(lang, get) {
 /** Text of a saved answer in this language (answers keep text, text_ml, text_mg, text_hi, text_ar). */
 const answerText = (ans, lang) => pick(lang, (l) => (l === 'en' ? ans.text : ans['text_' + l]));
 const hasContent = (a) =>
-  Boolean(a && (a.voice || a.image || CODES.some((l) => (l === 'en' ? a.text : a['text_' + l]))));
+  Boolean(a && (a.voice || a.image || a.file || CODES.some((l) => (l === 'en' ? a.text : a['text_' + l]))));
 
 // ---- Words customers use, in Hindi (Devanagari) and Arabic. Added to the intents in nlu.js ----
 const WORDS = {
@@ -1570,6 +1570,15 @@ async function sendAnswer(ws, c, ans, extra) {
   if (text) await say(ws, c, { type: 'text', text }, extra);
   if (ans.voice) await say(ws, c, { type: 'audio', file: ans.voice });
   if (ans.image) await say(ws, c, { type: 'image', file: ans.image });
+  if (ans.file) {
+    // attachment: photo, video or document (price list PDF, size chart …)
+    const kind = /\.(jpe?g|png)$/i.test(ans.file) ? 'image' : /\.(mp4|3gp)$/i.test(ans.file) ? 'video' : 'document';
+    await say(ws, c, {
+      type: kind,
+      file: ans.file,
+      filename: kind === 'document' ? ans.filename || ans.file : undefined,
+    });
+  }
 }
 
 /** Answer one question (intent) about a product. Returns true if something was sent. */

@@ -58,7 +58,7 @@ views.options = async () => {
     pageHead('Settings', `How your bot talks to customers · signed in as <b>${esc(me.username)}</b>`),
     `${tabBar(SETTINGS_TABS, settingsTab)}
     <form id="sForm" novalidate>
-      <div data-panel="general">
+      <div data-panel="general"><div class="grid-cards">
         ${section(
           'sliders',
           'Your business',
@@ -74,9 +74,9 @@ views.options = async () => {
           `${sw('bot_enabled', 'Bot is on')}
            <div class="note">${ic('info', 'sm')}<span>Set up what the bot says under <a class="link" data-goto="rules">Automation</a> — step-by-step guide included.</span></div>`,
         )}
-      </div>
+      </div></div>
 
-      <div data-panel="messages">
+      <div data-panel="messages"><div class="grid-cards">
         ${section(
           'chat',
           'Welcome message',
@@ -102,10 +102,11 @@ views.options = async () => {
           'A polite reply, and the chat is flagged under “Needs you”.',
           `${sw('fallback_enabled', 'Send a reply')}${lf('fallback_text', 'Fallback reply', 3)}`,
         )}
+        </div>
         <div class="note">${ic('info', 'sm')}<span>You can use <code>{{name}}</code> (customer's first name), <code>{{business}}</code> and <code>{{greeting}}</code> (Good morning / evening). Write several versions separated by a line with <code>---</code> and the bot picks one at random.</span></div>
       </div>
 
-      <div data-panel="languages">
+      <div data-panel="languages"><div class="grid-cards">
         ${section(
           'globe',
           'Languages you reply in',
@@ -124,6 +125,7 @@ views.options = async () => {
            <label class="field"><span>Main language</span><select name="default_language" id="defLang">${LANGS.map((l) => `<option value="${l.code}" ${s.default_language === l.code ? 'selected' : ''} ${langs.includes(l.code) ? '' : 'disabled'}>${l.native}${l.native !== l.name ? ` — ${l.name}` : ''}</option>`).join('')}</select>${hint(H.default_language)}</label>
            <input type="hidden" name="reply_language" value="${esc(s.reply_language || 'auto')}">`,
         )}
+        </div>
         <div class="note">${ic('info', 'sm')}<span>Built-in replies (prices, “typing…”, buttons, thanks, goodbye…) are already translated. For <b>your own</b> answers, add each language on the product or answer — any language you leave empty uses English.</span></div>
       </div>
 
@@ -140,7 +142,7 @@ views.options = async () => {
         <div class="note">${ic('shield', 'sm')}<span>Friendly but always honest: if a customer asks “are you a bot?”, the assistant says so and offers a real person.</span></div>
       </div>
 
-      <div data-panel="safety">
+      <div data-panel="safety"><div class="grid-cards">
         ${section(
           'shield',
           'Opt-out (required by WhatsApp)',
@@ -156,13 +158,14 @@ views.options = async () => {
            ${num('send_delay_ms', 'Pause between bot messages', 'ms')}
            ${sw('mark_as_read', 'Blue ticks')}`,
         )}
+        </div>
         <div class="note">${ic('shield', 'sm')}<span>Built to WhatsApp's Business policy: free replies only within 24 hours, templates after that, instant opt-out and no reply loops. Numbers get restricted when customers block or report them — keep messages useful and wanted.</span></div>
       </div>
 
       <div class="savebar" id="saveBar"><span class="muted small grow" id="dirty">All changes saved</span><button class="btn primary">${ic('check', 'sm')} Save settings</button></div>
     </form>
 
-    <div data-panel="account">
+    <div data-panel="account"><div class="grid-cards">
       <form id="pwForm" class="card"><div class="card-head"><div class="ico">${ic('lock')}</div><div class="grow"><h3>Change password</h3><p class="muted small">At least 8 characters, with letters and numbers.</p></div></div>
         <div class="grid2"><label class="field"><span>Current password</span><input name="current" type="password" required autocomplete="current-password"></label>
           <label class="field"><span>New password</span><input name="password" type="password" minlength="8" required autocomplete="new-password"></label></div>
@@ -179,7 +182,7 @@ views.options = async () => {
           <label class="btn">${ic('upload', 'sm')} Restore from file<input type="file" id="restoreFile" accept=".json,application/json" hidden></label>
         </div>
       </div>
-    </div>`,
+    </div></div>`,
     true,
   );
 

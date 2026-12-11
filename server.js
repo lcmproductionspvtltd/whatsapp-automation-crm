@@ -56,7 +56,14 @@ function sendFile(req, res, file, { cache = 'no-cache', download = false } = {})
     return res.end('Not found');
   }
   const type = mimeOf(file);
+  // Unchanged files are answered with "304 Not Modified" — no bytes sent, almost no CPU
+  const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+  if (req.headers['if-none-match'] === etag && !req.headers.range) {
+    res.writeHead(304, { ETag: etag, 'Cache-Control': cache });
+    return res.end();
+  }
   const headers = {
+    ETag: etag,
     'Content-Type': type,
     'Cache-Control': cache,
     'Accept-Ranges': 'bytes',

@@ -11,6 +11,10 @@ const chat = {
   lastDay: '',
   rec: null,
   recTimer: null,
+  limit: 40, // chats shown in the list ("Show more" adds 40)
+  convRev: null, // last version of the chat list we have — polling sends it back and gets "no change"
+  convKey: '',
+  msgRev: null,
 };
 let products = [];
 const FILTERS = [
@@ -43,6 +47,7 @@ views.inbox = () => {
     clearTimeout(t);
     t = setTimeout(() => {
       chat.q = e.target.value;
+      chat.limit = 40;
       loadConvs();
     }, 250);
   };
@@ -50,6 +55,7 @@ views.inbox = () => {
     (c) =>
       (c.onclick = () => {
         chat.filter = c.dataset.f;
+        chat.limit = 40;
         $$('.chip').forEach((x) => x.classList.toggle('on', x === c));
         loadConvs();
       }),
@@ -84,7 +90,19 @@ async function loadConvs(silent) {
   const list = $('#convList');
   if (!list) return;
   try {
-    const r = await api('conversations', { query: { q: chat.q, filter: chat.filter } });
+    const key = `${chat.q}|${chat.filter}|${chat.limit}`;
+    if (key !== chat.convKey) chat.convRev = null;
+    const r = await api('conversations', {
+      query: {
+        q: chat.q,
+        filter: chat.filter,
+        limit: chat.limit,
+        ...(silent && chat.convRev ? { rev: chat.convRev } : {}),
+      },
+    });
+    if (r.same) return; // nothing changed since the last check
+    chat.convRev = r.rev;
+    chat.convKey = key;
     setDots(r.human_waiting);
     if (!r.contacts.length) {
       list.innerHTML = `<div class="empty"><div><div class="bubble-ico">${ic(chat.q || chat.filter !== 'all' ? 'search' : 'chat', 'lg')}</div>
@@ -93,19 +111,29 @@ async function loadConvs(silent) {
       return;
     }
     const scroll = list.scrollTop;
-    list.innerHTML = r.contacts
-      .map((c) => {
-        const unread = c.unread && c.id !== chat.id;
-        return `<div class="conv ${c.id === chat.id ? 'active' : ''} ${unread ? 'unread' : ''}" data-id="${c.id}">
+    list.innerHTML =
+      r.contacts
+        .map((c) => {
+          const unread = c.unread && c.id !== chat.id;
+          return `<div class="conv ${c.id === chat.id ? 'active' : ''} ${unread ? 'unread' : ''}" data-id="${c.id}">
         ${avatar(c)}
         <div class="meta">
           <div class="top"><span class="name truncate">${esc(displayName(c))}</span><span class="time">${fmtTime(c.last_message_at)}</span></div>
           <div class="prev">${c.bot_paused ? `<span title="You're handling this chat">${ic('headset')}</span>` : ''}${c.stage === 'hot lead' ? `<span style="color:var(--red)">${ic('flame')}</span>` : ''}${previewIcon(c)}<span class="txt">${esc(cleanPreview(c.last_message_preview))}</span>${unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
         </div></div>`;
-      })
-      .join('');
+        })
+        .join('') +
+      (r.total > r.contacts.length
+        ? `<button type="button" class="more-convs" id="moreConvs">${ic('chevron', 'sm')} Show more chats <em>${r.total - r.contacts.length} more</em></button>`
+        : '');
     list.scrollTop = scroll;
     $$('.conv', list).forEach((el) => (el.onclick = () => openChat(Number(el.dataset.id))));
+    const more = $('#moreConvs', list);
+    if (more)
+      more.onclick = () => {
+        chat.limit += 40;
+        loadConvs();
+      };
   } catch (e) {
     if (!silent) fail(e);
   }
@@ -113,10 +141,10 @@ async function loadConvs(silent) {
 
 async function openChat(id) {
   stopRecording(true);
-  Object.assign(chat, { id, lastId: 0, file: null, lastDay: '', contact: null });
+  Object.assign(chat, { id, lastId: 0, file: null, lastDay: '', contact: null, msgRev: null });
   $$('.conv').forEach((el) => el.classList.toggle('active', Number(el.dataset.id) === id));
   const inbox = $('#inbox');
-  inbox.classList.remove('no-panel');
+  inbox.classList.toggle('no-panel', !panelOpen());
   inbox.classList.add('chat-open');
   $('#app').classList.add('in-chat');
   $('#chat').innerHTML = `
@@ -319,11 +347,14 @@ async function loadMessages() {
   const id = chat.id;
   let r;
   try {
-    r = await api('messages', { query: { contact_id: id, after: chat.lastId } });
+    r = await api('messages', {
+      query: { contact_id: id, after: chat.lastId, ...(chat.lastId && chat.msgRev ? { rev: chat.msgRev } : {}) },
+    });
   } catch (e) {
     return fail(e);
   }
-  if (id !== chat.id) return;
+  if (id !== chat.id || r.same) return;
+  chat.msgRev = r.rev;
   const box = $('#msgs');
   if (!box) return;
   if (!chat.lastId) box.innerHTML = r.messages.length ? '' : `<div class="empty"><p>No messages yet.</p></div>`;
@@ -357,12 +388,12 @@ function renderChatHead(c) {
   if (!changed) return;
   $('#chatHead').innerHTML = `
     <button class="icon-btn phone-only" id="backBtn" aria-label="Back">${ic('back')}</button>
-    ${avatar(c, 'sm')}
-    <div class="who"><b class="truncate">${esc(displayName(c))}</b><span>+${esc(c.wa_id)}${c.window_open ? '' : ' · <span style="color:var(--amber)">24h window closed</span>'}</span></div>
+    <button type="button" class="who-btn" id="whoBtn" title="Show profile">${avatar(c, 'sm')}
+    <div class="who"><b class="truncate">${esc(displayName(c))}</b><span>+${esc(c.wa_id)}${c.window_open ? '' : ' · <span style="color:var(--amber)">24h window closed</span>'}</span></div></button>
     <div class="actions">
       ${c.opted_out ? `<span class="pill red hide-sm">Opted out</span>` : ''}
       <button class="btn sm ${c.bot_paused ? 'primary' : ''}" id="botToggle" title="${c.bot_paused ? 'Let the bot reply again' : 'Pause the bot and reply yourself'}">${c.bot_paused ? ic('bot', 'sm') + '<span class="hide-sm">Resume bot</span>' : ic('headset', 'sm') + '<span class="hide-sm">Take over</span>'}</button>
-      <button class="icon-btn" id="infoBtn" title="Contact details">${ic('info')}</button>
+      <button class="icon-btn ${panelOpen() ? 'on' : ''}" id="infoBtn" title="Show / hide profile">${ic('panel')}</button>
     </div>`;
   $('#backBtn').onclick = () => {
     stopRecording(true);
@@ -376,14 +407,7 @@ function renderChatHead(c) {
       { id: c.id, bot_paused: c.bot_paused ? 0 : 1 },
       c.bot_paused ? 'Bot is replying again' : "Bot paused — you're handling this chat",
     );
-  $('#infoBtn').onclick = () => {
-    if (!isPhone()) {
-      $('#inbox').classList.toggle('no-panel');
-      return;
-    }
-    const s = modal({ title: 'Contact', body: '<div id="panelM"></div>' });
-    renderPanel(c, $('#panelM', s));
-  };
+  $('#infoBtn').onclick = $('#whoBtn').onclick = () => toggleProfile(c);
   $('#windowBar').innerHTML = c.window_open
     ? ''
     : `<div class="window-closed">${ic('clock')}<span class="grow">It's been over 24 hours since this customer wrote. WhatsApp only allows an <b>approved template</b> now — their reply reopens the chat.</span><button class="btn sm primary" id="tplBtn">Send template</button></div>`;
@@ -392,10 +416,34 @@ function renderChatHead(c) {
   renderPanel(c);
 }
 
+// Profile panel: closed by default, opens from the panel button or by tapping the name; remembered per device
+function panelOpen() {
+  try {
+    return localStorage.getItem('wacrm-panel') === '1';
+  } catch {
+    return false;
+  }
+}
+function toggleProfile(c) {
+  if (isPhone()) {
+    const s = modal({ title: 'Profile', body: '<div id="panelM"></div>' });
+    renderPanel(c, $('#panelM', s));
+    return;
+  }
+  const open = $('#inbox').classList.toggle('no-panel') === false;
+  try {
+    localStorage.setItem('wacrm-panel', open ? '1' : '0');
+  } catch {
+    /* */
+  }
+  $('#infoBtn').classList.toggle('on', open);
+}
+
 function renderPanel(c, target) {
   const p = target || $('#panel');
   if (!p) return;
   p.innerHTML = `
+    ${target ? '' : `<button type="button" class="icon-btn sm panel-x" id="panelX" title="Hide profile">${ic('x', 'sm')}</button>`}
     <div class="head">${avatar(c, 'lg')}<b>${esc(displayName(c))}</b><span>+${esc(c.wa_id)}</span>
       <div class="quick">${stagePill(c.stage)}${c.bot_paused ? `<span class="pill amber">${ic('headset')}You're handling</span>` : `<span class="pill">${ic('bot')}Bot on</span>`}</div></div>
     <form id="contactForm">
@@ -408,6 +456,8 @@ function renderPanel(c, target) {
       <button class="btn primary block" style="margin-top:20px">Save contact</button>
     </form>
     <p class="muted small" style="margin-top:14px;text-align:center">Customer since ${c.created_at ? new Date(c.created_at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</p>`;
+  const x = $('#panelX', p);
+  if (x) x.onclick = () => toggleProfile(c);
   $('#contactForm', p).onsubmit = (e) => {
     e.preventDefault();
     const f = new FormData(e.target);

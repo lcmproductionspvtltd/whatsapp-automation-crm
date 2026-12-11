@@ -46,6 +46,7 @@ views.rules = async () => {
          <div><h3>Business answers</h3><p class="muted">Questions about your shop in general — delivery, payment, returns, address, timings. The bot recognises the question in every language and sends your reply (and voice note).</p>
            <p class="muted small" style="margin-top:6px">Answers about one product (its price, colours, sizes) go on that product: <a class="link" data-goto="products">Products</a>.</p></div>
        </div>
+       <div class="row section-head"><h3 class="grow">Your answers <span class="muted small" id="faqCount"></span></h3><button class="btn primary" id="addAns">${ic('plus', 'sm')} Add answer</button></div>
        <div class="card"><div id="faqEd">${loading()}</div></div>
        <div class="savebar"><span class="muted small grow" id="faqState">Changes are saved when you press Save</span><button class="btn primary" id="faqSave">${ic('check', 'sm')} Save answers</button></div>
      </div>
@@ -55,7 +56,7 @@ views.rules = async () => {
          <div><h3>Custom rules</h3><p class="muted">For special cases the built-in assistant doesn't cover. Rules run <b>first</b>, top to bottom; the first one that matches wins.</p></div>
        </div>
        <div class="row" style="margin:4px 0 12px"><span class="grow muted small" id="rCount"></span><button class="btn primary" id="addR">${ic('plus', 'sm')} New rule</button></div>
-       <div id="rlist">${loading()}</div>
+       <div id="rlist">${loading()}</div><div id="rPager"></div>
      </div>
      <div data-panel="flow">${flowHtml()}</div>`,
   );
@@ -95,7 +96,13 @@ views.rules = async () => {
     faq.push({ intent: 'delivery', text: '', voice: null }, { intent: 'payment', text: '', voice: null });
   const ed = answersEditor($('#faqEd'), faq, BUSINESS_Q);
   cleanupView = () => ed.stop();
-  $('#faqEd').addEventListener('input', () => ($('#faqState').textContent = 'You have unsaved changes'));
+  const countFaq = () => ($('#faqCount').textContent = faq.length ? `· ${faq.length}` : '');
+  countFaq();
+  $('#addAns').onclick = ed.add;
+  $('#faqEd').addEventListener('input', () => {
+    $('#faqState').textContent = 'You have unsaved changes';
+    countFaq();
+  });
   $('#faqSave').onclick = async () => {
     try {
       await api('faq_save', { body: { faq: faq.filter(answerFilled) } });
@@ -108,34 +115,50 @@ views.rules = async () => {
 
   // ---- rules ----
   $('#rCount').textContent = rules.length ? `${rules.length} rule${rules.length > 1 ? 's' : ''}` : '';
-  $('#rlist').innerHTML = rules.length
-    ? rules
-        .map(
-          (r, i) => `
+  let rpg = 1;
+  const drawRules = () => {
+    const PER = 10;
+    pager($('#rPager'), {
+      total: rules.length,
+      page: rpg,
+      per: PER,
+      label: 'rules',
+      onPage: (n) => {
+        rpg = n;
+        drawRules();
+      },
+    });
+    $('#rlist').innerHTML = rules.length
+      ? pageSlice(rules, rpg, PER)
+          .map(
+            (r, j) => `
       <div class="rule ${r.active ? '' : 'off'}">
-        <span class="rule-n">${i + 1}</span>
+        <span class="rule-n">${(rpg - 1) * PER + j + 1}</span>
         <div class="grow"><b>${esc(r.name || 'Rule')}</b> ${r.active ? '' : '<span class="pill gray">Off</span>'}
           <div class="when">${ic('zap', 'xs')} When ${esc(TRIGGERS[r.trigger_type].toLowerCase())}${r.trigger_value && r.trigger_type !== 'first_message' ? ` <b>“${esc(r.trigger_value)}”</b>` : ''}</div>
           <div class="then">${(r.actions || []).map((a) => `<span class="pill gray">${ic((ACTIONS[a.type] || ['zap'])[0])}${esc((ACTIONS[a.type] || [0, a.type])[1])}</span>`).join('')}</div></div>
         <div class="rule-act"><button class="btn sm" data-edit="${r.id}">${ic('edit', 'sm')}<span class="hide-sm">Edit</span></button>
         <button class="icon-btn sm" data-del="${r.id}" title="Delete">${ic('trash', 'sm')}</button></div>
       </div>`,
-        )
-        .join('')
-    : `<div class="card empty"><div><div class="bubble-ico">${ic('zap', 'lg')}</div><h2>No custom rules — and that's fine</h2><p>The built-in assistant already answers prices, sizes, colours, delivery and more. Add a rule only for special cases, like sending your wholesale price list.</p></div></div>`;
-  $$('[data-edit]').forEach((b) => (b.onclick = () => ruleModal(rules.find((r) => r.id === Number(b.dataset.edit)))));
-  $$('[data-del]').forEach(
-    (b) =>
-      (b.onclick = async () => {
-        if (!(await ask('Delete rule?', 'This automation will stop running.', { ok: 'Delete', danger: true }))) return;
-        try {
-          await api('rule_delete', { body: { id: Number(b.dataset.del) } });
-          views.rules();
-        } catch (e) {
-          fail(e);
-        }
-      }),
-  );
+          )
+          .join('')
+      : `<div class="card empty"><div><div class="bubble-ico">${ic('zap', 'lg')}</div><h2>No custom rules — and that's fine</h2><p>The built-in assistant already answers prices, sizes, colours, delivery and more. Add a rule only for special cases, like sending your wholesale price list.</p></div></div>`;
+    $$('[data-edit]').forEach((b) => (b.onclick = () => ruleModal(rules.find((r) => r.id === Number(b.dataset.edit)))));
+    $$('[data-del]').forEach(
+      (b) =>
+        (b.onclick = async () => {
+          if (!(await ask('Delete rule?', 'This automation will stop running.', { ok: 'Delete', danger: true })))
+            return;
+          try {
+            await api('rule_delete', { body: { id: Number(b.dataset.del) } });
+            views.rules();
+          } catch (e) {
+            fail(e);
+          }
+        }),
+    );
+  };
+  drawRules();
 
   // ---- guide ----
   drawGuide({ settings, setup, faq: faq.filter(answerFilled), rules, showTab });

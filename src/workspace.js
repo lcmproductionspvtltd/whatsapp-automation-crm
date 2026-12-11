@@ -80,6 +80,8 @@ class Workspace {
   }
   save(name) {
     store.save(`${this.base}/${name}`);
+    // contacts or chats changed: open dashboards fetch the inbox again (otherwise polling gets "no change")
+    if (name === 'contacts' || name.startsWith('chats/')) this.rev = (this.rev || 0) + 1;
   }
 
   get settingsRaw() {

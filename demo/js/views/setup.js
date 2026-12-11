@@ -238,12 +238,13 @@ function setupSteps(d) {
 }
 
 const PHASES = {
-  1: ['Your CRM', 'user'],
-  2: ['Meta Business Suite', 'shield'],
-  3: ['Connect WhatsApp', 'plug'],
-  4: ['Teach the bot', 'bot'],
-  5: ['Optional: keep the WhatsApp Business app (coexistence)', 'phone'],
+  1: ['Your CRM', 'user', 'CRM'],
+  2: ['Meta Business Suite', 'shield', 'Meta'],
+  3: ['Connect WhatsApp', 'plug', 'Connect'],
+  4: ['Teach the bot', 'bot', 'Bot'],
+  5: ['Optional: keep the WhatsApp Business app (coexistence)', 'phone', 'Extras'],
 };
+let setupPhase = null; // phase shown in Setup (null = the one with the next step)
 
 views.setup = async () => {
   $('#view').innerHTML = page('', loading(), true);
@@ -282,28 +283,48 @@ views.setup = async () => {
       </details>`;
   };
 
-  let n = 0;
+  // number the steps once, across phases
+  const numbers = {};
+  steps.forEach((s, i) => (numbers[s.id] = i + 1));
   const phases = [...new Set(steps.map((s) => s.phase))];
+  const phaseDone = (ph) =>
+    steps.filter((s) => s.phase === ph).every((s) => d.done[s.id] || s.id === 'templates' || s.id === 'catalog');
+  const showPhase = setupPhase && phases.includes(setupPhase) ? setupPhase : next ? next.phase : phases[0];
   $('#view').innerHTML = page(
-    pageHead('Setup', 'From a fresh install to a live WhatsApp bot — follow the steps in order.'),
+    pageHead('Setup', 'From a fresh install to a live WhatsApp bot — one phase at a time.'),
     `<div class="card setup-progress">
         <div class="row"><div class="grow"><b>${doneCount} of ${required.length} steps done</b>
           <p class="muted small">${next ? `Next: ${next.title}` : 'All set — your WhatsApp bot is live 🎉'}</p></div><b class="pct">${pct}%</b></div>
         <div class="bar"><i style="width:${pct}%"></i></div>
         ${d.last_webhook_at ? `<p class="muted small" style="margin-top:8px">${ic('check', 'xs')} Last message from Meta: ${new Date(d.last_webhook_at).toLocaleString()}</p>` : ''}
       </div>
-      ${phases
+      <ol class="phase-stepper">${phases
         .map(
-          (ph) => `
-        <h3 class="phase">${ic(PHASES[ph][1], 'sm')} ${PHASES[ph][0]}</h3>
-        ${steps
-          .filter((s) => s.phase === ph)
-          .map((s) => stepHtml(s, ++n))
-          .join('')}`,
+          (
+            ph,
+            i,
+          ) => `<li><button type="button" class="ph ${ph === showPhase ? 'on' : ''} ${phaseDone(ph) ? 'done' : ''}" data-phase="${ph}">
+            <span class="ph-dot">${phaseDone(ph) ? ic('check', 'sm') : i + 1}</span><span class="ph-name"><b>${PHASES[ph][2]}</b><small>${steps.filter((s) => s.phase === ph && d.done[s.id]).length}/${steps.filter((s) => s.phase === ph).length}</small></span></button></li>`,
         )
+        .join('')}</ol>
+      <h3 class="phase">${ic(PHASES[showPhase][1], 'sm')} ${PHASES[showPhase][0]}</h3>
+      ${steps
+        .filter((s) => s.phase === showPhase)
+        .map((s) => stepHtml(s, numbers[s.id]))
         .join('')}
+      <div class="row phase-nav">
+        ${phases.indexOf(showPhase) > 0 ? `<button class="btn" data-phase="${phases[phases.indexOf(showPhase) - 1]}">${ic('left', 'sm')} ${PHASES[phases[phases.indexOf(showPhase) - 1]][2]}</button>` : '<span></span>'}
+        ${phases.indexOf(showPhase) < phases.length - 1 ? `<button class="btn primary" data-phase="${phases[phases.indexOf(showPhase) + 1]}">${PHASES[phases[phases.indexOf(showPhase) + 1]][2]} ${ic('right', 'sm')}</button>` : ''}
+      </div>
       <div class="note" style="margin-top:22px">${ic('shield', 'sm')}<span>This CRM uses only Meta’s official WhatsApp Business Platform. It never logs in to WhatsApp Web or uses unofficial tools, follows the 24-hour rule and opt-outs, and limits bot messages — so your number stays in good standing.</span></div>`,
     true,
+  );
+  $$('[data-phase]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        setupPhase = Number(b.dataset.phase);
+        views.setup();
+      }),
   );
 
   $$('[data-act]').forEach((b) => {

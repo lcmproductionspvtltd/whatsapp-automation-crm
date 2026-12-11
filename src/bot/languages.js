@@ -89,7 +89,7 @@ function pick(lang, get) {
 /** Text of a saved answer in this language (answers keep text, text_ml, text_mg, text_hi, text_ar). */
 const answerText = (ans, lang) => pick(lang, (l) => (l === 'en' ? ans.text : ans['text_' + l]));
 const hasContent = (a) =>
-  Boolean(a && (a.voice || a.image || CODES.some((l) => (l === 'en' ? a.text : a['text_' + l]))));
+  Boolean(a && (a.voice || a.image || a.file || CODES.some((l) => (l === 'en' ? a.text : a['text_' + l]))));
 
 // ---- Words customers use, in Hindi (Devanagari) and Arabic. Added to the intents in nlu.js ----
 const WORDS = {

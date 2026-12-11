@@ -143,3 +143,38 @@ function tzSelect(name, value) {
     <optgroup label="All time zones">${all.map((tz) => opt(tz, tz.replace(/_/g, ' '), tz === value && !inPopular)).join('')}</optgroup>
   </select>`;
 }
+
+// ---------- pagination ----------
+/** Items on one page. */
+const pageSlice = (list, page, per) => list.slice((page - 1) * per, page * per);
+/**
+ * Page switcher under a list: « 1 2 3 … 9 » with "21–40 of 180".
+ * Calls onPage(n) when a page is picked. Renders nothing when everything fits on one page.
+ */
+function pager(el, { total, page, per, onPage, label = 'items' }) {
+  if (!el) return;
+  const pages = Math.max(1, Math.ceil(total / per));
+  if (pages <= 1) {
+    el.innerHTML = '';
+    return;
+  }
+  page = Math.min(Math.max(1, page), pages);
+  const nums = [];
+  for (let i = 1; i <= pages; i++)
+    if (i === 1 || i === pages || Math.abs(i - page) <= 1) nums.push(i);
+    else if (nums[nums.length - 1] !== '…') nums.push('…');
+  el.innerHTML = `<nav class="pager" aria-label="Pages">
+    <span class="muted small">${(page - 1) * per + 1}–${Math.min(page * per, total)} of ${total} ${label}</span>
+    <div class="pager-btns">
+      <button type="button" class="icon-btn sm" data-pg="${page - 1}" ${page === 1 ? 'disabled' : ''} aria-label="Previous page">${ic('left', 'sm')}</button>
+      ${nums.map((n) => (n === '…' ? '<span class="pg-gap">…</span>' : `<button type="button" class="pg ${n === page ? 'on' : ''}" data-pg="${n}">${n}</button>`)).join('')}
+      <button type="button" class="icon-btn sm" data-pg="${page + 1}" ${page === pages ? 'disabled' : ''} aria-label="Next page">${ic('right', 'sm')}</button>
+    </div></nav>`;
+  $$('[data-pg]', el).forEach(
+    (b) =>
+      (b.onclick = () => {
+        onPage(Number(b.dataset.pg));
+        el.closest('.page')?.scrollTo({ top: 0, behavior: 'smooth' });
+      }),
+  );
+}

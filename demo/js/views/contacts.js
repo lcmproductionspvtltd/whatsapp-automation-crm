@@ -11,7 +11,7 @@ views.contacts = async () => {
     `<div class="stats" id="stats"></div>
      <div class="row wrap" style="margin-bottom:14px"><div class="input-icon grow" style="min-width:200px">${ic('search', 'sm')}<input id="cSearch" placeholder="Search name, number, tag or note"></div>
        <select id="cStage" style="width:auto;min-width:160px"><option value="">All stages</option>${STAGES.map((s) => `<option>${s}</option>`).join('')}</select></div>
-     <div id="cTable">${loading()}</div>`,
+     <div id="cTable">${loading()}</div><div id="cPager"></div>`,
   );
   api('stats')
     .then((s) => {
@@ -31,6 +31,8 @@ views.contacts = async () => {
     })
     .catch(() => {});
   let all = [];
+  let pg = 1;
+  const PER = 25;
   const draw = () => {
     const q = $('#cSearch').value.toLowerCase(),
       st = $('#cStage').value;
@@ -39,9 +41,20 @@ views.contacts = async () => {
         (!st || c.stage === st) &&
         (!q || [c.name, c.profile_name, c.wa_id, c.tags, c.notes].join(' ').toLowerCase().includes(q)),
     );
+    pg = Math.min(pg, Math.max(1, Math.ceil(list.length / PER)));
+    pager($('#cPager'), {
+      total: list.length,
+      page: pg,
+      per: PER,
+      label: 'contacts',
+      onPage: (n) => {
+        pg = n;
+        draw();
+      },
+    });
     $('#cTable').innerHTML = list.length
       ? `<div class="tbl-wrap"><table><thead><tr><th>Contact</th><th class="hide-sm">Stage</th><th class="hide-sm">Tags</th><th class="hide-sm">Last message</th><th></th></tr></thead><tbody>
-      ${list
+      ${pageSlice(list, pg, PER)
         .map(
           (
             c,
@@ -81,8 +94,10 @@ views.contacts = async () => {
         }),
     );
   };
-  $('#cSearch').oninput = draw;
-  $('#cStage').onchange = draw;
+  $('#cSearch').oninput = $('#cStage').onchange = () => {
+    pg = 1;
+    draw();
+  };
   try {
     all = (await api('conversations')).contacts;
     draw();

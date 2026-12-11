@@ -34,6 +34,7 @@ views.products = async () => {
         <div class="chips" id="pFilters"></div>
       </div>
       <div class="pgrid" id="plist">${loading()}</div>
+      <div id="pPager"></div>
     </div>
     <div data-panel="catalog"><div id="catPanel">${loading()}</div></div>`,
   );
@@ -56,7 +57,9 @@ views.products = async () => {
     ['todo', 'Needs work', (p) => productGaps(p).length > 0],
     ['catalog', 'From catalog', (p) => Boolean(p.retailer_id)],
   ];
+  let pg = 1;
   const drawList = () => {
+    const PER = matchMedia('(min-width: 1600px)').matches ? 15 : 12;
     const q = $('#pSearch').value.toLowerCase().trim();
     const fn = (filters.find((f) => f[0] === productFilter) || filters[0])[2];
     $('#pFilters').innerHTML = filters
@@ -70,6 +73,7 @@ views.products = async () => {
       (b) =>
         (b.onclick = () => {
           productFilter = b.dataset.f;
+          pg = 1;
           drawList();
         }),
     );
@@ -77,11 +81,22 @@ views.products = async () => {
       .filter(fn)
       .filter((p) => !q || [p.name, p.price, p.keywords, p.sku, p.description].join(' ').toLowerCase().includes(q))
       .sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.id - b.id);
+    pg = Math.min(pg, Math.max(1, Math.ceil(list.length / PER)));
+    pager($('#pPager'), {
+      total: list.length,
+      page: pg,
+      per: PER,
+      label: 'products',
+      onPage: (n) => {
+        pg = n;
+        drawList();
+      },
+    });
     $('#plist').innerHTML =
       (products.length && !list.length
         ? `<div class="card empty" style="grid-column:1/-1"><div><h2>No matches</h2><p>Try another word or filter.</p></div></div>`
         : '') +
-      list
+      pageSlice(list, pg, PER)
         .map((p) => {
           const gaps = productGaps(p);
           return `
@@ -122,7 +137,10 @@ views.products = async () => {
         }),
     );
   };
-  $('#pSearch').oninput = drawList;
+  $('#pSearch').oninput = () => {
+    pg = 1;
+    drawList();
+  };
   drawList();
 };
 

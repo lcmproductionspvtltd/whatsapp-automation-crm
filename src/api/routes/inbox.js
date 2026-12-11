@@ -10,6 +10,9 @@ const { fail, STAGES, clearNeeds } = require('../http');
 
 module.exports = {
   'GET conversations': ({ ws, query }) => {
+    // polling: nothing changed since the last call → tiny answer, no work
+    const rev = String(ws.rev || 0);
+    if (query.get('rev') === rev) return { same: true, rev };
     const q = (query.get('q') || '').toLowerCase().trim();
     const f = query.get('filter') || 'all';
     let list = ws.contacts.filter((c) => {
@@ -24,13 +27,19 @@ module.exports = {
         String(b.last_message_at || b.created_at).localeCompare(String(a.last_message_at || a.created_at)),
       )
       .slice(0, 500);
+    const total = list.length;
+    const limit = Number(query.get('limit')) || 500;
     return {
-      contacts: list.map((c) => ({ ...c, window_open: messenger.windowOpen(c) })),
+      rev,
+      total,
+      contacts: list.slice(0, limit).map((c) => ({ ...c, window_open: messenger.windowOpen(c) })),
       human_waiting: ws.contacts.filter((c) => c.needs_reply || (c.bot_paused && c.unread > 0)).length,
     };
   },
 
   'GET messages': ({ ws, query }) => {
+    const rev = String(ws.rev || 0);
+    if (query.get('rev') === rev) return { same: true, rev };
     const c = ws.contact(query.get('contact_id')) || fail('Contact not found', 404);
     const after = Number(query.get('after') || 0);
     const chat = ws.chat(c.id);
@@ -41,7 +50,12 @@ module.exports = {
     }
     // latest status + media of recent messages (ticks and downloads change after the fact)
     const recent = after ? chat.slice(-60).filter((m) => m.id <= after) : [];
-    return { contact: { ...c, window_open: messenger.windowOpen(c) }, messages: msgs, recent };
+    return {
+      rev: String(ws.rev || 0),
+      contact: { ...c, window_open: messenger.windowOpen(c) },
+      messages: msgs,
+      recent,
+    };
   },
 
   'POST send': async ({ ws, body }) => {

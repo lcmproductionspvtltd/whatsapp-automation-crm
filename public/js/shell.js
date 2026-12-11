@@ -27,6 +27,7 @@ function renderShell() {
           .join('')}
         <a class="nav-item mob" id="moreBtn">${ic('more')}<span>More</span><b class="dot hidden" data-dot="connect"></b></a>
         <div class="spacer"></div>
+        <a class="nav-item desk" data-theme-btn title="Theme">${ic(themeIcon())}<span>${themeLabel()}</span></a>
         <a class="nav-item desk hidden" data-install title="Install app">${ic('download')}<span>Install</span></a>
         <a class="nav-item desk" id="logoutBtn" title="Log out">${ic('logout')}<span>Logout</span></a>
       </nav>
@@ -34,6 +35,7 @@ function renderShell() {
     </div>`;
   $$('.nav-item[data-view]').forEach((a) => (a.onclick = () => go(a.dataset.view)));
   $('#logoutBtn').onclick = logout;
+  $$('.nav [data-theme-btn]').forEach((b) => (b.onclick = cycleTheme));
   $('.nav [data-install]').onclick = installApp;
   refreshInstallButtons();
   $('#moreBtn').onclick = () => {
@@ -43,6 +45,7 @@ function renderShell() {
       body: `<div class="menu-list" style="padding:4px 0">
       ${items.map(([v, i, t]) => `<button data-go="${v}">${ic(i)}<span class="grow">${v === 'connect' ? (meInfo.connected ? 'WhatsApp number' : 'Connect WhatsApp') : t}</span>${v === 'connect' && !meInfo.connected ? '<span class="pill red">Not connected</span>' : ''}</button>`).join('')}
       <button data-install class="hidden" id="mInstall">${ic('download')}<span class="grow">Install app</span><span class="pill">Free</span></button>
+      <button data-theme-btn>${ic(themeIcon())}<span class="grow">Theme</span><span class="pill gray" data-theme-name>${themeLabel()}</span></button>
       <button class="danger" id="mLogout">${ic('logout')}<span>Log out</span></button></div>`,
     });
     $$('[data-go]', s).forEach(
@@ -57,6 +60,7 @@ function renderShell() {
       installApp();
     };
     refreshInstallButtons();
+    $('[data-theme-btn]', s).onclick = cycleTheme;
     $('#mLogout', s).onclick = () => {
       closeModal();
       logout();
@@ -116,25 +120,49 @@ window.addEventListener('hashchange', () => {
 });
 
 let pollTimer = null;
-function startPolling() {
-  stopPolling();
-  pollTimer = setInterval(async () => {
-    if (document.hidden || !me) return;
-    try {
-      if (current === 'inbox') {
-        await loadConvs(true);
-        if (chat.id) await loadMessages();
-      } else {
-        const r = await api('conversations', { query: { filter: 'human' } });
+// Polling: every 3 s while you use the app, every 15 s when idle, paused when the tab is hidden.
+// The server answers "no change" when nothing happened, so this costs almost nothing.
+let lastActivity = Date.now();
+['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach((ev) =>
+  addEventListener(ev, () => (lastActivity = Date.now()), { passive: true, capture: true }),
+);
+let dotsRev = null;
+async function pollOnce() {
+  if (document.hidden || !me) return;
+  try {
+    if (current === 'inbox') {
+      await loadConvs(true);
+      if (chat.id) await loadMessages();
+    } else {
+      const r = await api('conversations', {
+        query: { filter: 'human', limit: 1, ...(dotsRev ? { rev: dotsRev } : {}) },
+      });
+      if (!r.same) {
+        dotsRev = r.rev;
         setDots(r.human_waiting);
       }
-    } catch {
-      /* offline for a moment */
     }
-  }, 3000);
+  } catch {
+    /* offline for a moment */
+  }
 }
+function startPolling() {
+  stopPolling();
+  const tick = async () => {
+    await pollOnce();
+    const idle = Date.now() - lastActivity > 120000;
+    pollTimer = setTimeout(tick, idle ? 15000 : 3000);
+  };
+  pollTimer = setTimeout(tick, 3000);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && me) {
+    lastActivity = Date.now();
+    pollOnce();
+  }
+});
 function stopPolling() {
-  if (pollTimer) clearInterval(pollTimer);
+  if (pollTimer) clearTimeout(pollTimer);
   pollTimer = null;
 }
 
@@ -144,3 +172,29 @@ const page = (head, body, narrow = false) =>
 const pageHead = (title, sub, actions = '') =>
   `<div class="page-head"><div class="grow"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${actions}</div>`;
 const loading = () => `<div class="empty"><span class="spin"></span></div>`;
+
+// ---------- theme: auto (follows the device) → light → dark ----------
+const THEMES = { auto: ['contrast', 'Auto'], light: ['sun', 'Light'], dark: ['moon', 'Dark'] };
+function currentTheme() {
+  return document.documentElement.getAttribute('data-theme') || 'auto';
+}
+const themeIcon = () => THEMES[currentTheme()][0];
+const themeLabel = () => THEMES[currentTheme()][1];
+function cycleTheme() {
+  const next = { auto: 'light', light: 'dark', dark: 'auto' }[currentTheme()];
+  if (next === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', next);
+  try {
+    if (next === 'auto') localStorage.removeItem('wacrm-theme');
+    else localStorage.setItem('wacrm-theme', next);
+  } catch {
+    /* private mode: theme lasts for this visit */
+  }
+  $$('[data-theme-btn]').forEach((b) => {
+    $('svg use', b).setAttribute('href', '#i-' + themeIcon());
+    const label = $('span:not(.pill)', b);
+    if (label && b.classList.contains('nav-item')) label.textContent = themeLabel();
+  });
+  $$('[data-theme-name]').forEach((x) => (x.textContent = themeLabel()));
+  toast(`Theme: ${themeLabel()}${next === 'auto' ? ' — follows your device' : ''}`);
+}

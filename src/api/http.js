@@ -81,6 +81,8 @@ function cleanAnswers(list) {
       text_ar: String(a.text_ar || '').trim(),
       voice: a.voice ? path.basename(String(a.voice)) : null,
       image: a.image ? path.basename(String(a.image)) : null,
+      file: a.file ? path.basename(String(a.file)) : null,
+      filename: String(a.filename || '').slice(0, 120),
     }));
 }
 
