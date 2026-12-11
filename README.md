@@ -2,6 +2,8 @@
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/lcmproductionspvtltd/whatsapp-automation-crm)
 
+**Live demo:** https://claude.ai/artifact/RUAyyiu2T5MNpYDtNK583A. It's the real dashboard with sample data, and "Test the bot" runs the real bot engine in your browser. Nothing is sent to WhatsApp. To build the demo yourself: `node tools/build-demo.js`, then serve the `demo/` folder.
+
 A self-contained WhatsApp CRM for any business, built on the **official WhatsApp Business Cloud API** from Meta.
 No unofficial libraries and no WhatsApp Web scraping, so your number isn't at risk from that.
 
@@ -19,7 +21,8 @@ No unofficial libraries and no WhatsApp Web scraping, so your number isn't at ri
 |---|---|
 | 💬 **Inbox** | Every WhatsApp message (customer, bot, you, and your phone app in coexistence mode), with photos, videos, files and live ✓ / ✓✓ / blue ticks. |
 | 🎤 **Voice notes** | Record a voice note right in the browser (phone or desktop) and it arrives as a **real WhatsApp voice note** (mic icon, transcription). Customers' voice notes play in the inbox with speed control. Recordings are converted to Ogg/Opus by a built-in converter, no extra software needed. |
-| 🧠 **Understands questions** | Works out which product a customer means (even with typos like "sare") and what they're asking: price, availability, size, colour, material, discount, photos, order, delivery, payment, returns, address or timings. Understands English and Hinglish ("kitne ka hai", "milega?", "delivery kab tak"). Fully offline: no AI service and no per-message cost. |
+| 🧠 **Understands questions** | Works out which product a customer means (even with typos like "sare") and what they're asking: price, availability, size, colour, material, discount, photos, order, delivery, payment, returns, address or timings. Understands **English, Hinglish ("kitne ka hai"), Malayalam ("സാരിയുടെ വില എത്രയാണ്?") and Manglish ("saree ethra aanu", "delivery eppo kittum")**. Fully offline: no AI service and no per-message cost. |
+| 🌴 **Malayalam replies** | Customers who write in Malayalam get Malayalam replies. The built-in texts and buttons are translated, and every product or business answer has an optional Malayalam version. Settings → Language can also be set to always English or always Malayalam. |
 | 💬 **Per-product answers** | For every product, add answers to each kind of question as **text and/or your own voice note** (e.g. Colours → "Red, maroon and blue 😍" + voice). Add custom questions too ("blouse, stitching" → your reply). Price and availability are answered automatically. |
 | 🧷 **Remembers the conversation** | "Saree price?" then "which colours?" is answered about the saree. If it isn't sure which product, it asks and then answers the original question. A plain "yes" after "Would you like to order?" places the order. |
 | 🙂 **Chats like a person** | Shows WhatsApp's real **"typing…"** indicator, pauses for a natural typing time, greets by time of day ("Good evening Anita!"), varies its wording, and handles thanks, bye and how-are-you. It is always honest: asked "are you a bot?", it says so and offers a real person. |
@@ -60,9 +63,7 @@ The browser opens at <http://localhost:3000>. The terminal also prints an addres
 
 Create the first account (it becomes the **owner**), then go to **Connect** and add your WhatsApp number.
 
-> **Receiving messages on a desktop:** Meta must reach your webhook over the internet with https. While running on your computer, start a free tunnel in a second terminal:
-> `npx cloudflared tunnel --url http://localhost:3000`
-> Then use the `https://….trycloudflare.com/webhook` address it prints as the Callback URL. For 24/7 use, put it in the cloud (below).
+> **Desktop + internet, built in:** the launchers start the app with `--tunnel`, which opens a free, secure Cloudflare tunnel (Cloudflare's official `cloudflared` is downloaded automatically the first time). Your computer gets a public `https://….trycloudflare.com` address. The **Connect** page shows the matching Callback URL to paste in Meta, and you can open the same address on your phone from anywhere, voice recording included. Run it yourself with `node server.js --tunnel`. This quick-tunnel address changes each time the app restarts, so paste the new one in Meta when it does. For a fixed address that stays up around the clock, use the cloud (below) or a named Cloudflare tunnel with `PUBLIC_URL`.
 
 ### In the cloud: Render
 1. In Render: **New → Blueprint** → pick this repository. It reads `render.yaml` (Node + a 1 GB disk for your JSON data).
@@ -119,9 +120,11 @@ lib/messenger.js     sending + 24h / opt-out rules
 lib/brain.js         understands messages: products (typo-tolerant), questions (English + Hinglish)
 lib/bot.js           conversation engine: answers, memory, human-like replies, test mode
 lib/webhook.js       receives WhatsApp events, routes them to the right account
+lib/tunnel.js        desktop hosting over the internet (Cloudflare quick tunnel)
 lib/ogg.js           converts browser recordings (WebM/Opus) to WhatsApp voice notes (Ogg/Opus)
 lib/api.js           JSON API for the dashboard
 public/              dashboard (index.html, app.js, style.css)
+demo/, tools/        live demo (sample data, bot runs in the browser) + its build script
 data/                created automatically: accounts.json, sessions.json, ws/<id>/{settings,contacts,products,rules}.json, chats/, uploads/
 ```
 

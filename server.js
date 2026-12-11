@@ -12,6 +12,7 @@ const auth = require('./lib/auth');
 const webhook = require('./lib/webhook');
 const { getWs } = require('./lib/ws');
 const { mimeOf } = require('./lib/util');
+const tunnel = require('./lib/tunnel');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -128,6 +129,7 @@ server.listen(PORT, HOST, () => {
   console.log(`     On this computer:   http://localhost:${PORT}`);
   for (const ip of lan) console.log(`     On your phone (same Wi-Fi): http://${ip}:${PORT}`);
   console.log(`     Data folder:        ${store.DATA_DIR}\n`);
+  if (process.argv.includes('--tunnel') || process.env.TUNNEL === '1') tunnel.start(PORT);
   if (process.argv.includes('--open')) {
     const cmd = process.platform === 'win32' ? 'start ""' : process.platform === 'darwin' ? 'open' : 'xdg-open';
     require('child_process').exec(`${cmd} http://localhost:${PORT}`);

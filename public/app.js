@@ -15,7 +15,7 @@
     .replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,!?:])/g, '$1<i>$2</i>')
     .replace(/(^|[\s(])~([^~\n]+)~(?=$|[\s).,!?:])/g, '$1<s>$2</s>');
   const ic = (name, cls = '') => `<svg class="i ${cls}"><use href="#i-${name}"/></svg>`;
-  const media = (f) => '/media/' + encodeURIComponent(f);
+  const media = (f) => (window.DEMO_MEDIA ? window.DEMO_MEDIA(f) : '/media/' + encodeURIComponent(f));
   const STAGES = ['new', 'interested', 'hot lead', 'customer', 'lost'];
   const isPhone = () => matchMedia('(max-width: 900px)').matches;
 
@@ -47,6 +47,7 @@
 
   // ---------------- API ----------------
   async function api(action, { body, query, raw, headers } = {}) {
+    if (window.DEMO_API) return window.DEMO_API(action, { body, query, raw }); // live demo: runs in the browser
     const qs = new URLSearchParams(query || {}).toString();
     const opt = { headers: { 'X-Requested-With': 'wacrm', ...(headers || {}) }, credentials: 'same-origin' };
     if (raw !== undefined) { opt.method = 'POST'; opt.body = raw; }
@@ -138,6 +139,7 @@
 
     /** Start recording. onLevel(0..1) is called ~30x/sec for a live meter. */
     async start(onLevel) {
+      if (window.DEMO_API) throw new Error('Voice recording works in your own copy of the CRM — the live demo cannot use the microphone. Play the sample voice notes instead.');
       if (!this.supported() || !window.isSecureContext) throw new Error(this.whyNot());
       let stream;
       try {
@@ -333,12 +335,13 @@
           ${a.intent === 'custom'
             ? `<input data-k="words" value="${esc(a.words || '')}" placeholder="Words customers use — comma separated, e.g. blouse, stitching, tailor">`
             : `<div class="hint">${ic('info', 'xs')} Understands: ${esc((intentMeta[a.intent]?.words || []).slice(0, 9).join(', '))}…</div>`}
-          <textarea data-k="text" rows="2" placeholder="${placeholderProduct ? 'e.g. It comes in red, maroon and royal blue 😍' : 'e.g. We deliver all over India in 3–5 days 🚚'}">${esc(a.text || '')}</textarea>
+          <textarea data-k="text" rows="2" placeholder="${placeholderProduct ? 'English reply — e.g. It comes in red, maroon and royal blue 😍' : 'English reply — e.g. We deliver all over India in 3–5 days 🚚'}">${esc(a.text || '')}</textarea>
+          <textarea data-k="text_ml" rows="2" lang="ml" class="ml" placeholder="${placeholderProduct ? 'മലയാളം മറുപടി (optional) — ഉദാ: ചുവപ്പ്, മറൂൺ, നീല നിറങ്ങളിൽ ലഭ്യമാണ് 😍' : 'മലയാളം മറുപടി (optional) — ഉദാ: 3–5 ദിവസത്തിനുള്ളിൽ ഡെലിവറി 🚚'}">${esc(a.text_ml || '')}</textarea>
           <div class="vslot"></div>
         </div>`).join('') +
         `<div class="chips wrap" style="margin-top:10px">${missing.map((k) => `<button type="button" class="chip" data-add="${k}">${ic('plus')}${intentLabel(k)}</button>`).join('')}
           <button type="button" class="chip" data-add="custom">${ic('plus')}Custom question</button></div>
-         <p class="muted small" style="margin-top:8px">Tip: add more versions of a reply on new lines separated by <code>---</code> and the bot picks one at random, so it never sounds repetitive.</p>`;
+         <p class="muted small" style="margin-top:8px">Customers who write in Malayalam get the Malayalam reply (if you add one). Tip: add more versions of a reply on new lines separated by <code>---</code> and the bot picks one at random, so it never sounds repetitive.</p>`;
       $$('.answer', el).forEach((row) => {
         const a = list[Number(row.dataset.i)];
         $$('[data-k]', row).forEach((inp) => inp.oninput = inp.onchange = () => { a[inp.dataset.k] = inp.value; if (inp.dataset.k === 'intent') draw(); });
@@ -427,6 +430,8 @@
     setTimeout(() => inp.focus(), 60);
   }
 
+  window.openBotTester = () => { if (me) botTester(); };
+
   // ======================================================================
   // Auth
   // ======================================================================
@@ -492,7 +497,7 @@
   // ======================================================================
   const NAV = [
     ['inbox', 'chat', 'Inbox', true], ['contacts', 'users', 'Contacts', true], ['products', 'bag', 'Products', true], ['rules', 'zap', 'Automation', true],
-    ['templates', 'template', 'Templates'], ['connect', 'plug', 'Connect'], ['settings', 'settings', 'Settings'], ['accounts', 'key', 'Accounts', false, true],
+    ['templates', 'template', 'Templates'], ['connect', 'plug', 'Connect'], ['options', 'settings', 'Settings'], ['accounts', 'key', 'Accounts', false, true],
   ];
   function renderShell() {
     const owner = me.role === 'owner';
@@ -959,7 +964,7 @@
   // ======================================================================
   views.contacts = async () => {
     $('#view').innerHTML = page(
-      pageHead('Contacts', 'Everyone who has messaged your WhatsApp number.', `<a class="btn" href="/api/export_contacts">${ic('download', 'sm')} Export CSV</a>`),
+      pageHead('Contacts', 'Everyone who has messaged your WhatsApp number.', `<a class="btn" href="${window.DEMO_API ? '#contacts' : '/api/export_contacts'}">${ic('download', 'sm')} Export CSV</a>`),
       `<div class="stats" id="stats"></div>
        <div class="row wrap" style="margin-bottom:14px"><div class="input-icon grow" style="min-width:200px">${ic('search', 'sm')}<input id="cSearch" placeholder="Search name, number, tag or note"></div>
          <select id="cStage" style="width:auto;min-width:160px"><option value="">All stages</option>${STAGES.map((s) => `<option>${s}</option>`).join('')}</select></div>
@@ -1030,7 +1035,7 @@
           <label class="field"><span>Price</span><input name="price" value="${esc(p.price || '')}" placeholder="₹2,499"></label>
         </div>
         <label class="field"><span>Description <em>sent as the photo caption</em></span><textarea name="description" rows="3" placeholder="Pure silk · 6.3 m with blouse piece · free delivery">${esc(p.description || '')}</textarea></label>
-        <label class="field"><span>Keywords <em>words customers type — comma separated</em></span><input name="keywords" value="${esc(p.keywords || '')}" placeholder="red saree, silk saree, saree price"></label>
+        <label class="field"><span>Keywords <em>words customers type — comma separated</em></span><input name="keywords" value="${esc(p.keywords || '')}" placeholder="red saree, silk saree, saree price, സാരി"></label>
         <div class="grid2">
           <label class="field"><span>SKU / code <em>optional</em></span><input name="sku" value="${esc(p.sku || '')}"></label>
           <label class="field"><span>Link <em>website or payment</em></span><input name="link" value="${esc(p.link || '')}" placeholder="https://"></label>
@@ -1079,7 +1084,7 @@
       const body = { id: p.id, active: Boolean(fd.get('active')) };
       for (const k of ['name', 'price', 'sku', 'link', 'description', 'keywords', 'sort']) body[k] = fd.get(k);
       for (const k of ['image', 'audio', 'video', 'document']) body[k + '_file'] = files[k];
-      body.answers = answers.filter((a) => a.text || a.voice);
+      body.answers = answers.filter((a) => a.text || a.text_ml || a.voice);
       try { await api('product_save', { body }); closeModal(); toast('Product saved'); views.products(); }
       catch (err) { $('#pErr', s).textContent = err.message; }
     };
@@ -1121,11 +1126,11 @@
     $('#testBot').onclick = botTester;
     Promise.all([loadIntents(), api('faq')]).then(([, r]) => {
       const faq = r.faq || [];
-      if (!faq.length) faq.push({ intent: 'delivery', text: '', voice: null }, { intent: 'payment', text: '', voice: null });
+      if (!faq.length) faq.push({ intent: 'delivery', text: '', text_ml: '', voice: null }, { intent: 'payment', text: '', text_ml: '', voice: null });
       const ed = answersEditor($('#faqEd'), faq, BUSINESS_Q);
       cleanupView = () => ed.stop();
       $('#faqSave').onclick = async () => {
-        try { await api('faq_save', { body: { faq: faq.filter((a) => a.text || a.voice) } }); toast('Answers saved'); } catch (e) { fail(e); }
+        try { await api('faq_save', { body: { faq: faq.filter((a) => a.text || a.text_ml || a.voice) } }); toast('Answers saved'); } catch (e) { fail(e); }
       };
     }).catch(fail);
     try {
@@ -1260,12 +1265,14 @@
     let r;
     try { r = await api('settings'); } catch (e) { return fail(e); }
     const s = r.settings;
-    const isLocal = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/.test(location.hostname);
+    const isLocal = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/.test(location.hostname) && !(r.tunnel && r.tunnel.url);
     const webhook = `
       <p class="muted" style="margin-top:6px">In Meta: your app → <b>WhatsApp → Configuration → Webhook → Edit</b>. Paste both, click <b>Verify and save</b>, then subscribe to the <b>messages</b> field.</p>
       <label class="field"><span>Callback URL</span><div class="copy"><input readonly value="${esc(r.webhook_url)}" id="whUrl"><button type="button" class="btn" data-copy="whUrl">${ic('copy', 'sm')}<span class="hide-sm">Copy</span></button></div></label>
       <label class="field"><span>Verify token</span><div class="copy"><input readonly value="${esc(s.verify_token)}" id="whTok"><button type="button" class="btn" data-copy="whTok">${ic('copy', 'sm')}<span class="hide-sm">Copy</span></button></div></label>
-      ${isLocal ? `<div class="note warn">${ic('alert', 'sm')}<span>You're running on your own computer, so Meta can't reach <b>${esc(location.host)}</b>. Put the app in the cloud, or open a free tunnel on this computer:<br><code>npx cloudflared tunnel --url http://localhost:${esc(location.port || '80')}</code><br>then use <b>https://…trycloudflare.com/webhook</b> as the Callback URL.</span></div>`
+      ${r.tunnel && r.tunnel.url ? `<div class="note">${ic('check', 'sm')}<span>Your computer is online at <b>${esc(r.tunnel.url)}</b> through a secure tunnel. Open that address on your phone from anywhere. It changes when you restart the app — if it does, paste the new Callback URL in Meta.</span></div>` : ''}
+      ${r.tunnel && r.tunnel.status === 'starting' ? `<div class="note">${ic('refresh', 'sm')}<span>Opening the internet tunnel… refresh this page in a few seconds.</span></div>` : ''}
+      ${isLocal ? `<div class="note warn">${ic('alert', 'sm')}<span>You're running on your own computer, so Meta can't reach <b>${esc(location.host)}</b> yet. Start the app with the desktop launcher (<code>start-windows.bat</code> / <code>start-mac.command</code>), or run <code>node server.js --tunnel</code>, to get a public https address automatically. Or put it in the cloud.</span></div>`
         : !r.webhook_url.startsWith('https://') ? `<div class="note warn">${ic('alert', 'sm')}<span>Meta needs an <b>https://</b> address. Turn on SSL for this domain.</span></div>` : ''}`;
     const form = `
       <form id="cForm">
@@ -1299,7 +1306,7 @@
         <div class="card"><div class="card-head"><div class="ico">${ic('key')}</div><h3>2 · Paste them here</h3></div>${form}</div>
         <div class="card"><div class="card-head"><div class="ico">${ic('refresh')}</div><h3>3 · Tell Meta where to send messages</h3></div>${webhook}</div>`, true);
 
-    $$('[data-copy]').forEach((b) => b.onclick = () => { const i = $('#' + b.dataset.copy); i.select(); navigator.clipboard?.writeText(i.value); toast('Copied'); });
+    $$('[data-copy]').forEach((b) => b.onclick = () => { const i = $('#' + b.dataset.copy); i.select(); navigator.clipboard?.writeText(i.value).catch(() => {}); toast('Copied'); });
     $('#cForm').onsubmit = async (e) => {
       e.preventDefault();
       $('#cErr').textContent = '';
@@ -1328,7 +1335,7 @@
   // ======================================================================
   // SETTINGS
   // ======================================================================
-  views.settings = async () => {
+  views.options = async () => {
     $('#view').innerHTML = page('', loading(), true);
     let r;
     try { r = await api('settings'); } catch (e) { return fail(e); }
@@ -1351,6 +1358,15 @@
           ${sw('fallback_enabled', "Reply when the bot doesn't understand")}
           ${area('fallback_text', 'Fallback reply')}
           <div class="note">${ic('info', 'sm')}<span>{{name}} becomes the customer's name and {{business}} your business name.</span></div>
+        </div>
+        <div class="card"><div class="card-head"><div class="ico">${ic('chat')}</div><h3>Language · ഭാഷ</h3></div>
+          <label class="field"><span>Reply language</span><select name="reply_language">
+            ${[['auto', 'Automatic — Malayalam when the customer writes in Malayalam, otherwise English'], ['en', 'Always English'], ['ml', 'Always Malayalam (മലയാളം)']].map(([v, t]) => `<option value="${v}" ${s.reply_language === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+          <div class="note">${ic('info', 'sm')}<span>The bot understands English, Hinglish, Malayalam (മലയാളം) and Manglish (“saree ethra aanu”, “delivery eppo kittum”). Add Malayalam replies to each product and business answer; built-in replies are already translated.</span></div>
+          ${area('welcome_text_ml', 'Welcome message — Malayalam', 3)}
+          <div class="grid2">${text('menu_header_ml', 'Product list title — Malayalam')}${text('menu_body_ml', 'Product list text — Malayalam')}</div>
+          ${area('handoff_text_ml', 'Hand-over reply — Malayalam')}
+          ${area('fallback_text_ml', 'Fallback reply — Malayalam')}
         </div>
         <div class="card"><div class="card-head"><div class="ico">${ic('sparkle')}</div><h3>Talk like a person</h3></div>
           ${sw('human_mode', 'Human-like replies', 'Natural typing pauses, friendly greetings, varied wording')}
