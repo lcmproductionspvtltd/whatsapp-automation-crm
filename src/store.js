@@ -65,6 +65,19 @@ function removeDir(rel) {
   fs.rmSync(path.join(DATA_DIR, rel), { recursive: true, force: true });
 }
 
+// Drop cached files under a folder (after files there were replaced on disk, e.g. a restore)
+function forget(rel) {
+  for (const key of [...cache.keys()])
+    if (key.startsWith(rel + '/')) {
+      const t = timers.get(key);
+      if (t) {
+        clearTimeout(t);
+        timers.delete(key);
+      }
+      cache.delete(key);
+    }
+}
+
 for (const sig of ['SIGINT', 'SIGTERM'])
   process.on(sig, () => {
     flushAll();
@@ -72,4 +85,4 @@ for (const sig of ['SIGINT', 'SIGTERM'])
   });
 process.on('exit', flushAll);
 
-module.exports = { DATA_DIR, load, save, remove, removeDir };
+module.exports = { DATA_DIR, load, save, remove, removeDir, flushAll, forget };

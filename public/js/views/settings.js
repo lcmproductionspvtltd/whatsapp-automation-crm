@@ -74,7 +74,15 @@ views.options = async () => {
       <div class="grid2"><label class="field"><span>Current password</span><input name="current" type="password" required autocomplete="current-password"></label>
         <label class="field"><span>New password</span><input name="password" type="password" minlength="6" required autocomplete="new-password"></label></div>
       <button class="btn" style="margin-top:16px">Update password</button>
-    </form>`,
+    </form>
+    <div class="card" style="margin-top:18px"><div class="card-head"><div class="ico">${ic('download')}</div><h3>Backup &amp; restore</h3></div>
+      <p class="muted">One file with everything in this account: WhatsApp connection, contacts, chats, products, voice notes, answers and settings.</p>
+      ${hint("Download a backup after changing products or answers. On a free host without a disk (like Render's free plan) data is wiped when the server restarts — just restore this file afterwards.")}
+      <div class="row" style="margin-top:14px;gap:10px;flex-wrap:wrap">
+        <a class="btn primary" href="${window.DEMO_API ? '#options' : '/api/backup'}">${ic('download', 'sm')} Download backup</a>
+        <label class="btn">${ic('upload', 'sm')} Restore from file<input type="file" id="restoreFile" accept=".json,application/json" hidden></label>
+      </div>
+    </div>`,
     true,
   );
   $('#sForm').onsubmit = async (e) => {
@@ -87,6 +95,24 @@ views.options = async () => {
       await api('settings_save', { body });
       toast('Settings saved');
       meInfo.business_name = body.business_name;
+    } catch (err) {
+      fail(err);
+    }
+  };
+  $('#restoreFile').onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const yes = await ask(
+      'Restore this backup?',
+      `Everything in this account will be replaced with <b>${esc(file.name)}</b>. Download a backup first if you want to keep what is here now.`,
+      { ok: 'Restore', danger: true },
+    );
+    if (!yes) return;
+    try {
+      const r = await api('restore', { raw: file });
+      toast(`Restored ${r.files} files`);
+      setTimeout(() => location.reload(), 800);
     } catch (err) {
       fail(err);
     }

@@ -162,10 +162,15 @@ function ensureAdmin() {
     { ...DEFAULT_ADMIN, name: 'Administrator', business: '' },
     { byOwner: true, role: 'owner' },
   );
-  acc.must_change_password = true;
+  // A password set by the owner in the environment (e.g. on Render) is already private: no forced change.
+  // The built-in default is public, so it must be changed at first login.
+  const fromEnv = Boolean(process.env.ADMIN_PASSWORD);
+  acc.must_change_password = !fromEnv;
   store.save('accounts');
   console.log(
-    `  🔑 First login: ${DEFAULT_ADMIN.username} / ${DEFAULT_ADMIN.password}  (you'll be asked to change it)`,
+    fromEnv
+      ? `  🔑 Owner login: ${DEFAULT_ADMIN.username} / (password from ADMIN_PASSWORD)`
+      : `  🔑 First login: ${DEFAULT_ADMIN.username} / ${DEFAULT_ADMIN.password}  (you'll be asked to change it)`,
   );
   return acc;
 }

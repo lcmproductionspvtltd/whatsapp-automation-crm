@@ -149,9 +149,35 @@ function initWs(id, businessName) {
   return w;
 }
 
+// Optional: WhatsApp details from the environment (handy on hosts without a disk, e.g. Render's free plan).
+// Only fills settings that are still empty, so anything saved in the app wins.
+const ENV_SETTINGS = {
+  WA_PHONE_NUMBER_ID: 'phone_number_id',
+  WA_WABA_ID: 'waba_id',
+  WA_ACCESS_TOKEN: 'access_token',
+  WA_APP_SECRET: 'app_secret',
+  WA_VERIFY_TOKEN: 'verify_token',
+  BUSINESS_NAME: 'business_name',
+};
+function applyEnv(w) {
+  for (const [env, key] of Object.entries(ENV_SETTINGS)) {
+    const v = (process.env[env] || '').trim();
+    if (v && !w.settingsRaw[key]) w.set(key, v);
+  }
+  return w;
+}
+
+// Forget the in-memory copy of a workspace (after its files were replaced, e.g. by a restore)
+function reloadWs(id) {
+  id = Number(id);
+  store.flushAll();
+  store.forget(`ws/${id}`);
+  cache.delete(id);
+}
+
 function deleteWs(id) {
   cache.delete(Number(id));
   store.removeDir(`ws/${Number(id)}`);
 }
 
-module.exports = { getWs, initWs, deleteWs, DEFAULTS, SECRET_KEYS };
+module.exports = { getWs, initWs, deleteWs, reloadWs, applyEnv, DEFAULTS, SECRET_KEYS };

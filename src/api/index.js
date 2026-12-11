@@ -13,6 +13,7 @@ const handlers = Object.assign(
   require('./routes/automation'),
   require('./routes/admin'),
   require('./routes/setup'),
+  require('./routes/backup'),
 );
 
 // Calls that work without being logged in

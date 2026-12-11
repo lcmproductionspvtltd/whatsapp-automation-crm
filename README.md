@@ -28,7 +28,20 @@ A self-contained WhatsApp CRM and auto-reply bot for any business, built **only*
    You must choose your own password right after logging in. To use a different first login, set `ADMIN_USERNAME` / `ADMIN_PASSWORD` before the first start.
 4. Open **Setup** in the menu and follow the steps. It walks you through Meta Business Suite, the Meta app, connecting your number, the webhook, products, answers and testing, and ticks each step off as you finish it.
 
-**Cloud:** click *Deploy to Render* above (Starter plan with a 1 GB disk for your data), open the URL Render gives you, and log in as above.
+**Cloud (Render):**
+
+| Plan | Blueprint file | Cost | Your data |
+|---|---|---|---|
+| **Starter** (recommended for real use) | `render.yaml` | ~$7/month + disk | Kept safely on a 1 GB disk |
+| **Free** | `render-free.yaml` | $0, no card | Wiped on every restart/sleep — see below |
+
+In Render: **New → Blueprint → this repo**, and for the free plan type `render-free.yaml` as the *Blueprint Path*.
+
+**Using the free plan:** Render asks for an `ADMIN_PASSWORD` — that becomes your login (user `admin`) and survives restarts. The free server sleeps after 15 minutes without visits; the next WhatsApp message wakes it (the first reply can take ~1 minute) and it starts with an empty disk. To bring your products, answers, voice notes and WhatsApp connection back automatically:
+1. Set everything up, then **Settings → Backup & restore → Download backup**.
+2. Put the file somewhere the server can download it — e.g. a **private** GitHub repo — and in Render → *Environment* add `RESTORE_URL` (the file's raw link) and, for a private repo, `RESTORE_TOKEN` (a read-only GitHub token).
+3. Download a fresh backup whenever you change products or answers. Chats since the last backup are lost on restart.
+The backup contains your WhatsApp token and customer chats, so never put it anywhere public.
 
 ---
 
@@ -69,12 +82,13 @@ src/
   store.js                    JSON-file storage (atomic writes, in-memory cache)
   workspace.js                One account's data + all default settings
   auth.js                     Accounts, passwords (scrypt), sessions, first admin
+  backup.js                   Backup / restore of an account (also auto-restore from RESTORE_URL)
   tunnel.js                   Desktop hosting over the internet (Cloudflare quick tunnel)
   util.js                     Small shared helpers (file types, text normalising)
   api/
     index.js                  API router: login check, CSRF check, error handling
     http.js                   Helpers shared by the routes
-    routes/                   account · whatsapp · inbox · catalog · automation · admin · setup
+    routes/                   account · whatsapp · inbox · catalog · automation · admin · setup · backup
   whatsapp/
     cloud-api.js              Official WhatsApp Cloud API client (Graph API)
     messenger.js              Sending + 24-hour / opt-out rules + chat history
@@ -103,7 +117,9 @@ data/                         Created at runtime: accounts, settings, chats, upl
 |---|---|---|
 | `PORT` | `3000` | Web server port |
 | `DATA_DIR` | `./data` | Where all data is stored. Back up this folder. |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `Admin@1234` | First login on a fresh install |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `Admin@1234` | Owner login on a fresh install. If `ADMIN_PASSWORD` is set there is no forced password change. |
+| `RESTORE_URL` / `RESTORE_TOKEN` | — | On a fresh start, load the owner's data from this backup file (free hosts without a disk) |
+| `WA_PHONE_NUMBER_ID`, `WA_WABA_ID`, `WA_ACCESS_TOKEN`, `WA_APP_SECRET`, `WA_VERIFY_TOKEN`, `BUSINESS_NAME` | — | Optional: WhatsApp connection from the environment (only fills empty settings) |
 | `PUBLIC_URL` | (auto) | Fixed public address shown as the webhook URL |
 | `TUNNEL=1` or `--tunnel` | off | Desktop: open a Cloudflare quick tunnel for a public https address |
 | `WA_LOG_WEBHOOKS=1` | off | Print raw webhook events (troubleshooting) |

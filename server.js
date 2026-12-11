@@ -11,7 +11,7 @@ const api = require('./src/api');
 const auth = require('./src/auth');
 const webhook = require('./src/whatsapp/webhook');
 const tunnel = require('./src/tunnel');
-const { getWs, initWs } = require('./src/workspace');
+const { getWs, initWs, applyEnv } = require('./src/workspace');
 const { mimeOf } = require('./src/util');
 
 const PORT = Number(process.env.PORT || 3000);
@@ -170,7 +170,16 @@ const server = http.createServer(async (req, res) => {
 
 // Fresh install: create the admin login
 const admin = auth.ensureAdmin();
-if (admin) initWs(admin.id);
+const owner = admin || auth.accounts().list.find((a) => a.role === 'owner');
+if (owner) {
+  applyEnv(getWs(owner.id)); // before initWs, so WA_VERIFY_TOKEN wins over a random one
+  initWs(owner.id);
+  // Hosts without a disk start empty: reload the owner's data from a backup link if one is set
+  if (admin && process.env.RESTORE_URL)
+    require('./src/backup')
+      .restoreFromUrl(getWs(owner.id), process.env.RESTORE_URL)
+      .then((ok) => ok && applyEnv(initWs(owner.id)));
+}
 
 server.listen(PORT, HOST, () => {
   const lan = Object.values(os.networkInterfaces())
