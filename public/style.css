@@ -431,3 +431,34 @@ tbody tr:hover td { background: var(--surface-2); }
   .rule { flex-wrap: wrap; }
   .hide-sm { display: none !important; }
 }
+
+/* answers editor */
+.answer { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 10px; background: var(--surface-2); display: grid; gap: 8px; }
+.answer .ahead { display: flex; align-items: center; gap: 8px; }
+.answer .aico { width: 32px; height: 32px; border-radius: 9px; background: var(--brand-50); color: var(--brand); display: grid; place-items: center; flex: none; }
+.answer .hint { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.answer .vp { background: var(--surface); border-radius: 10px; padding: 6px 8px; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; }
+
+/* bot tester */
+.sim { display: flex; flex-direction: column; height: min(72vh, 640px); margin: 8px -20px -20px; border-top: 1px solid var(--line); }
+.sim-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.sim-head b { display: block; }
+.sim-head span { font-size: 12px; color: var(--brand); }
+.sim-ctx { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 14px; background: var(--surface); }
+.sim-ctx:not(:empty) { padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.sim-msgs { background-color: var(--chat-bg); background-image: radial-gradient(var(--chat-dot) 1.2px, transparent 1.2px); background-size: 18px 18px; padding: 14px 4%; }
+.sim-btns { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; white-space: normal; }
+.sim-btns button { flex: 1 1 auto; border: 0; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--blue) 10%, transparent); color: var(--blue); font-weight: 650; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; justify-content: center; }
+.sim-btns button:hover { background: color-mix(in srgb, var(--blue) 18%, transparent); }
+.sim-list { display: grid; gap: 4px; margin-top: 6px; white-space: normal; }
+.sim-list button { text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.sim-list button:hover { border-color: var(--brand); }
+.sim-list button span { display: block; font-size: 12px; color: var(--muted); }
+.typing-b { display: inline-flex !important; gap: 4px; padding: 12px 14px !important; }
+.typing-b span { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); animation: tdot 1.2s infinite; }
+.typing-b span:nth-child(2) { animation-delay: .15s; }
+.typing-b span:nth-child(3) { animation-delay: .3s; }
+@keyframes tdot { 0%, 60%, 100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-4px); opacity: 1; } }
+.sheet-head h2 { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 900px) { .sim { height: 78dvh; } }

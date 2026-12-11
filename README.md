@@ -19,6 +19,13 @@ No unofficial libraries and no WhatsApp Web scraping, so your number isn't at ri
 |---|---|
 | 💬 **Inbox** | Every WhatsApp message (customer, bot, you, and your phone app in coexistence mode), with photos, videos, files and live ✓ / ✓✓ / blue ticks. |
 | 🎤 **Voice notes** | Record a voice note right in the browser (phone or desktop) and it arrives as a **real WhatsApp voice note** (mic icon, transcription). Customers' voice notes play in the inbox with speed control. Recordings are converted to Ogg/Opus by a built-in converter, no extra software needed. |
+| 🧠 **Understands questions** | Works out which product a customer means (even with typos like "sare") and what they're asking: price, availability, size, colour, material, discount, photos, order, delivery, payment, returns, address or timings. Understands English and Hinglish ("kitne ka hai", "milega?", "delivery kab tak"). Fully offline: no AI service and no per-message cost. |
+| 💬 **Per-product answers** | For every product, add answers to each kind of question as **text and/or your own voice note** (e.g. Colours → "Red, maroon and blue 😍" + voice). Add custom questions too ("blouse, stitching" → your reply). Price and availability are answered automatically. |
+| 🧷 **Remembers the conversation** | "Saree price?" then "which colours?" is answered about the saree. If it isn't sure which product, it asks and then answers the original question. A plain "yes" after "Would you like to order?" places the order. |
+| 🙂 **Chats like a person** | Shows WhatsApp's real **"typing…"** indicator, pauses for a natural typing time, greets by time of day ("Good evening Anita!"), varies its wording, and handles thanks, bye and how-are-you. It is always honest: asked "are you a bot?", it says so and offers a real person. |
+| 🏢 **Business answers** | Delivery, payment, returns, address, timings and your own custom questions, once for the whole business, as text and/or voice. |
+| 🙋 **Flags what it can't answer** | It tells the customer it will check, and puts the chat under **"Needs you"** in the inbox. |
+| 🧪 **Test your bot** | A pretend WhatsApp chat inside the dashboard: type like a customer and see exactly what the bot would reply. Nothing is sent. |
 | 🛍️ **Product auto-replies** | Add products with a photo, price, description, keywords, a **pre-recorded voice note**, a video and a PDF. When a customer types the product name or a keyword, the bot sends all of it automatically. |
 | 📋 **Product menu** | New customers and "hi / menu" get a tappable WhatsApp list of your products. |
 | ✅ **Order buttons** | *Order now · More products · Talk to agent* follow every product. "Order now" marks the customer as a **hot lead** and passes the chat to you. |
@@ -88,7 +95,9 @@ Send "hi" to your business number from another phone. The welcome message and pr
 
 - **Products:** add a photo, price, description and the **keywords customers actually type**. Then tap **Record voice note** (or upload MP3, M4A, OGG, AAC or AMR, up to 16 MB).
 - **Microphone:** browsers allow recording only on `https://` or `http://localhost`. On a phone, open the cloud (https) address to record.
-- **Flows:** rules for common questions (price, location, delivery, timings). They run before the built-in flow, lowest priority number first.
+- **Product answers:** open a product → *Answers to customer questions* → add Colours, Size, Material… with your reply text and/or a recorded voice reply. Add more versions of a reply separated by a line with `---` and the bot picks one at random.
+- **Automation:** fill in *Business answers* (delivery, payment, address…), then click **Test your bot** and chat like a customer. *Custom rules* run before everything else, for special cases.
+- **Settings → Talk like a person:** typing indicator, typing pauses, assistant name and time zone.
 - **Inbox:** "👤 Needs human" lists chats waiting for you. **Take over** pauses the bot and **Resume bot** turns it back on. 🛍️ sends a product by hand.
 - **Settings:** edit the welcome, fallback, hand-over and opt-out texts, and change your password.
 
@@ -107,7 +116,8 @@ lib/auth.js          accounts, passwords (scrypt), sessions
 lib/ws.js            per-account data + default bot texts
 lib/wa.js            official WhatsApp Cloud API client
 lib/messenger.js     sending + 24h / opt-out rules
-lib/bot.js           auto-reply engine
+lib/brain.js         understands messages: products (typo-tolerant), questions (English + Hinglish)
+lib/bot.js           conversation engine: answers, memory, human-like replies, test mode
 lib/webhook.js       receives WhatsApp events, routes them to the right account
 lib/ogg.js           converts browser recordings (WebM/Opus) to WhatsApp voice notes (Ogg/Opus)
 lib/api.js           JSON API for the dashboard

@@ -8,6 +8,12 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // WhatsApp-style formatting: *bold* _italic_ ~strike~ ```mono```
+  const wfmt = (t) => esc(t)
+    .replace(/```([\s\S]+?)```/g, '<code>$1</code>')
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s).,!?:])/g, '$1<b>$2</b>')
+    .replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,!?:])/g, '$1<i>$2</i>')
+    .replace(/(^|[\s(])~([^~\n]+)~(?=$|[\s).,!?:])/g, '$1<s>$2</s>');
   const ic = (name, cls = '') => `<svg class="i ${cls}"><use href="#i-${name}"/></svg>`;
   const media = (f) => '/media/' + encodeURIComponent(f);
   const STAGES = ['new', 'interested', 'hot lead', 'customer', 'lost'];
@@ -252,7 +258,7 @@
   });
 
   /** Small "record or upload a voice note" control used in product & flow forms. */
-  function voiceInput(el, { file, onChange }) {
+  function voiceInput(el, { file, onChange, compact = false }) {
     let rec = null, timer = null;
     const render = () => {
       if (rec) {
@@ -266,7 +272,7 @@
           <button type="button" class="btn sm danger" data-a="remove">${ic('trash', 'sm')}</button></div>`;
       } else {
         el.innerHTML = `<div class="bar" style="margin-top:0">
-          <button type="button" class="btn sm primary" data-a="rec">${ic('mic', 'sm')} Record voice note</button>
+          <button type="button" class="btn sm ${compact ? '' : 'primary'}" data-a="rec">${ic('mic', 'sm')} ${compact ? 'Add voice reply' : 'Record voice note'}</button>
           <label class="btn sm">${ic('upload', 'sm')} Upload audio<input type="file" hidden accept="audio/*,.mp3,.m4a,.ogg,.opus,.aac,.amr"></label></div>`;
       }
       $$('[data-a]', el).forEach((b) => b.onclick = act);
@@ -297,6 +303,128 @@
     }
     render();
     return { stop: () => { if (rec) { clearInterval(timer); rec.cancel(); rec = null; } } };
+  }
+
+
+  // ======================================================================
+  // Answers editor (per product, and business-wide)
+  // ======================================================================
+  let intentMeta = null;
+  async function loadIntents() {
+    if (!intentMeta) { const r = await api('faq'); intentMeta = r.intents; }
+    return intentMeta;
+  }
+  const PRODUCT_Q = ['price', 'stock', 'size', 'colour', 'material', 'discount', 'delivery', 'payment', 'returns', 'custom'];
+  const BUSINESS_Q = ['delivery', 'payment', 'returns', 'location', 'hours', 'discount', 'custom'];
+  const intentLabel = (k) => (k === 'custom' ? 'Custom question' : (intentMeta && intentMeta[k] ? intentMeta[k].label : k));
+  const INTENT_ICON = { price: 'tag', stock: 'check', size: 'grid', colour: 'sparkle', material: 'shield', discount: 'flame', media: 'image', order: 'bag',
+    delivery: 'send', payment: 'key', returns: 'refresh', location: 'pin', hours: 'clock', custom: 'chat' };
+
+  function answersEditor(el, list, allowed, { placeholderProduct = false } = {}) {
+    const ctls = [];
+    const draw = () => {
+      ctls.forEach((c) => c.stop()); ctls.length = 0;
+      const missing = allowed.filter((k) => k !== 'custom' && !list.some((a) => a.intent === k));
+      el.innerHTML = list.map((a, i) => `
+        <div class="answer" data-i="${i}">
+          <div class="ahead"><span class="aico">${ic(INTENT_ICON[a.intent] || 'chat', 'sm')}</span>
+            <select data-k="intent" class="grow">${allowed.map((k) => `<option value="${k}" ${k === a.intent ? 'selected' : ''}>${intentLabel(k)}</option>`).join('')}</select>
+            <button type="button" class="icon-btn sm" data-rm title="Remove">${ic('trash', 'sm')}</button></div>
+          ${a.intent === 'custom'
+            ? `<input data-k="words" value="${esc(a.words || '')}" placeholder="Words customers use — comma separated, e.g. blouse, stitching, tailor">`
+            : `<div class="hint">${ic('info', 'xs')} Understands: ${esc((intentMeta[a.intent]?.words || []).slice(0, 9).join(', '))}…</div>`}
+          <textarea data-k="text" rows="2" placeholder="${placeholderProduct ? 'e.g. It comes in red, maroon and royal blue 😍' : 'e.g. We deliver all over India in 3–5 days 🚚'}">${esc(a.text || '')}</textarea>
+          <div class="vslot"></div>
+        </div>`).join('') +
+        `<div class="chips wrap" style="margin-top:10px">${missing.map((k) => `<button type="button" class="chip" data-add="${k}">${ic('plus')}${intentLabel(k)}</button>`).join('')}
+          <button type="button" class="chip" data-add="custom">${ic('plus')}Custom question</button></div>
+         <p class="muted small" style="margin-top:8px">Tip: add more versions of a reply on new lines separated by <code>---</code> and the bot picks one at random, so it never sounds repetitive.</p>`;
+      $$('.answer', el).forEach((row) => {
+        const a = list[Number(row.dataset.i)];
+        $$('[data-k]', row).forEach((inp) => inp.oninput = inp.onchange = () => { a[inp.dataset.k] = inp.value; if (inp.dataset.k === 'intent') draw(); });
+        $('[data-rm]', row).onclick = () => { list.splice(Number(row.dataset.i), 1); draw(); };
+        ctls.push(voiceInput($('.vslot', row), { file: a.voice, onChange: (f) => { a.voice = f; }, compact: true }));
+      });
+      $$('[data-add]', el).forEach((b) => b.onclick = () => { list.push({ intent: b.dataset.add, text: '', words: '', voice: null }); draw(); setTimeout(() => { const t = $$('.answer textarea', el).pop(); t && t.focus(); }, 30); });
+    };
+    draw();
+    return { stop: () => ctls.forEach((c) => c.stop()) };
+  }
+
+  // ======================================================================
+  // Test your bot — a pretend WhatsApp chat, nothing is sent
+  // ======================================================================
+  async function botTester() {
+    const s = modal({
+      title: `${ic('bot')} Test your bot`,
+      body: `<div class="sim">
+          <div class="sim-head">${avatar({ wa_id: 'bot', name: meInfo.business_name || 'Bot' }, 'sm')}<div class="grow"><b>${esc(meInfo.business_name || 'Your business')}</b><span id="simStatus">online</span></div>
+            <button class="btn sm" id="simReset">${ic('refresh', 'sm')} Restart</button></div>
+          <div class="sim-ctx" id="simCtx"></div>
+          <div class="msgs sim-msgs" id="simMsgs"><div class="day">Type like a customer would — try “hi”, “saree price?”, “delivery kab tak”</div></div>
+          <form class="composer" id="simForm" style="padding-bottom:10px"><div class="comp-box"><textarea id="simIn" rows="1" placeholder="Message as a customer"></textarea></div><button class="send-btn">${ic('send')}</button></form>
+        </div>`,
+      wide: true,
+    });
+    const box = $('#simMsgs', s);
+    let busy = false, done = 0;
+    const speed = 0.35;
+    const add = (html) => { box.insertAdjacentHTML('beforeend', html); box.scrollTop = box.scrollHeight; };
+    const time = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const bubble = (r) => {
+      let inner = '';
+      if (r.type === 'text') inner = wfmt(r.text);
+      else if (r.type === 'image') inner = `<div class="media"><img src="${media(r.file)}" alt=""></div>${wfmt(r.caption || '')}`;
+      else if (r.type === 'audio') inner = voicePlayer(media(r.file), r.file + Math.random());
+      else if (r.type === 'video') inner = `<div class="media"><video controls src="${media(r.file)}"></video></div>`;
+      else if (r.type === 'document') inner = `<a class="doc" href="${media(r.file)}" target="_blank">${ic('file', 'lg')}<span class="grow">${esc(r.filename || 'Document')}</span></a>`;
+      else if (r.type === 'buttons') inner = `${wfmt(r.text)}<div class="sim-btns">${r.buttons.map((b) => `<button type="button" data-btn="${esc(b.id)}" data-t="${esc(b.title)}">${esc(b.title)}</button>`).join('')}</div>`;
+      else if (r.type === 'list') inner = `${r.header ? `<b>${esc(r.header)}</b><br>` : ''}${wfmt(r.body)}<div class="sim-btns"><button type="button" data-list>${ic('list', 'sm')} ${esc(r.button || 'View')}</button></div>
+          <div class="sim-list hidden">${r.sections.map((sec) => sec.rows.map((row) => `<button type="button" data-btn="${esc(row.id)}" data-t="${esc(row.title)}"><b>${esc(row.title)}</b>${row.description ? `<span>${esc(row.description)}</span>` : ''}</button>`).join('')).join('')}</div>`;
+      else inner = `<i>${esc(r.text || r.type)}</i>`;
+      return `<div class="bubble in">${inner}<span class="foot">${time()}</span><div class="clear"></div></div>`;
+    };
+    const showCtx = (c) => {
+      if (!c) return;
+      $('#simCtx', s).innerHTML = [c.product ? `<span class="pill">${ic('bag')}Talking about: ${esc(c.product)}</span>` : '', c.stage && c.stage !== 'new' ? stagePill(c.stage) : '',
+        c.needs_reply ? `<span class="pill amber">${ic('headset')}Flagged for you</span>` : '', c.bot_paused ? `<span class="pill red">Bot paused — a person takes over</span>` : '',
+        c.opted_out ? '<span class="pill red">Opted out</span>' : ''].join('');
+    };
+    let chain = Promise.resolve();
+    function send(payload, shown) {
+      // show the customer's message right away; replies are processed in order, like real WhatsApp
+      add(`<div class="bubble out">${esc(shown)}<span class="foot">${time()} ${ic('check2')}</span><div class="clear"></div></div>`);
+      chain = chain.then(() => process(payload)).catch(fail);
+    }
+    async function process(payload) {
+      busy = true;
+      let r;
+      try { r = await api('simulate', { body: payload }); } catch (e) { busy = false; return fail(e); }
+      for (const rep of r.replies) {
+        $('#simStatus', s).textContent = rep.type === 'audio' ? 'recording audio…' : 'typing…';
+        add('<div class="bubble in typing-b" id="simTyping"><span></span><span></span><span></span></div>');
+        await new Promise((res) => setTimeout(res, Math.min(2500, (rep.delay || 800) * speed)));
+        $('#simTyping', s)?.remove();
+        add(bubble(rep));
+      }
+      $('#simStatus', s).textContent = 'online';
+      if (!r.replies.length) add(`<div class="day">No reply — ${r.contact && r.contact.bot_paused ? 'a person has taken over this chat' : 'the bot stays quiet here'}</div>`);
+      showCtx(r.contact);
+      busy = false;
+      box.dataset.done = ++done;
+    }
+    box.addEventListener('click', (e) => {
+      const l = e.target.closest('[data-list]');
+      if (l) { l.closest('.bubble').querySelector('.sim-list').classList.toggle('hidden'); return; }
+      const b = e.target.closest('[data-btn]');
+      if (b) send({ button: b.dataset.btn, text: b.dataset.t }, b.dataset.t);
+    });
+    const inp = $('#simIn', s);
+    $('#simForm', s).onsubmit = (e) => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; inp.value = ''; send({ text: t }, t); };
+    inp.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#simForm', s).requestSubmit(); } };
+    $('#simReset', s).onclick = async () => { await api('simulate', { body: { reset: true } }); box.innerHTML = '<div class="day">New conversation</div>'; $('#simCtx', s).innerHTML = ''; };
+    await api('simulate', { body: { reset: true } });
+    setTimeout(() => inp.focus(), 60);
   }
 
   // ======================================================================
@@ -363,7 +491,7 @@
   // Shell, navigation, polling
   // ======================================================================
   const NAV = [
-    ['inbox', 'chat', 'Inbox', true], ['contacts', 'users', 'Contacts', true], ['products', 'bag', 'Products', true], ['rules', 'zap', 'Flows', true],
+    ['inbox', 'chat', 'Inbox', true], ['contacts', 'users', 'Contacts', true], ['products', 'bag', 'Products', true], ['rules', 'zap', 'Automation', true],
     ['templates', 'template', 'Templates'], ['connect', 'plug', 'Connect'], ['settings', 'settings', 'Settings'], ['accounts', 'key', 'Accounts', false, true],
   ];
   function renderShell() {
@@ -659,7 +787,7 @@
     const tick = m.direction === 'out' ? (TICK[m.status] || '') : '';
     const err = m.status === 'failed' ? `<div class="error">${ic('alert', 'sm')}<span>Not delivered: ${esc(m.error || 'unknown error')}</span></div>` : '';
     const time = new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    return `<div class="bubble ${m.direction} ${m.source === 'bot' ? 'bot' : ''}" data-id="${m.id}" data-sig="${esc(sig(m))}">${src}${mediaHtml}${text ? esc(text) : ''}${btns}${err}<span class="foot">${time} ${tick}</span><div class="clear"></div></div>`;
+    return `<div class="bubble ${m.direction} ${m.source === 'bot' ? 'bot' : ''}" data-id="${m.id}" data-sig="${esc(sig(m))}">${src}${mediaHtml}${text ? wfmt(text) : ''}${btns}${err}<span class="foot">${time} ${tick}</span><div class="clear"></div></div>`;
   }
 
   async function loadMessages() {
@@ -908,7 +1036,7 @@
           <label class="field"><span>Link <em>website or payment</em></span><input name="link" value="${esc(p.link || '')}" placeholder="https://"></label>
         </div>
         <div class="media-tiles">
-          <div class="mtile" style="grid-column:1/-1"><div class="t">${ic('mic', 'sm')} Voice note <small>sent after the photo</small></div><div id="vIn"></div></div>
+          <div class="mtile" style="grid-column:1/-1"><div class="t">${ic('mic', 'sm')} Voice note <small>sent with the product details</small></div><div id="vIn"></div></div>
           <div class="mtile" data-kind="image"><div class="t">${ic('image', 'sm')} Photo <small>JPG/PNG · 5 MB</small></div><div class="slot"></div></div>
           <div class="mtile" data-kind="video"><div class="t">${ic('video', 'sm')} Video <small>MP4 · 16 MB</small></div><div class="slot"></div></div>
           <div class="mtile" data-kind="document"><div class="t">${ic('file', 'sm')} Brochure <small>PDF</small></div><div class="slot"></div></div>
@@ -916,12 +1044,18 @@
             <label class="field" style="margin-top:0"><span>Position in product list</span><input name="sort" type="number" value="${esc(p.sort || 0)}"></label>
             <label class="switch"><input type="checkbox" name="active" ${p.active ? 'checked' : ''}><span>Show to customers</span></label></div>
         </div>
+        <h3 style="margin-top:24px;display:flex;gap:8px;align-items:center">${ic('chat', 'sm')} Answers to customer questions</h3>
+        <p class="muted small" style="margin-top:4px">When someone asks about this product, the bot replies with your text and/or voice. Price and availability are answered automatically; anything it doesn't know is flagged for you.</p>
+        <div id="ansEd" style="margin-top:8px"></div>
         <p class="err" id="pErr"></p>
       </form>`,
       foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="pSave">${ic('check', 'sm')} Save product</button>`,
     });
     const vi = voiceInput($('#vIn', s), { file: files.audio, onChange: (f) => { files.audio = f; } });
-    onModalClose = () => vi.stop();
+    const answers = JSON.parse(JSON.stringify(p.answers || []));
+    let ae = { stop() {} };
+    loadIntents().then(() => { ae = answersEditor($('#ansEd', s), answers, PRODUCT_Q, { placeholderProduct: true }); }).catch(fail);
+    onModalClose = () => { vi.stop(); ae.stop(); };
     const accept = { image: 'image/jpeg,image/png', video: 'video/mp4,video/3gpp', document: '.pdf,.doc,.docx,.xls,.xlsx' };
     const drawTile = (tile) => {
       const kind = tile.dataset.kind, f = files[kind], slot = $('.slot', tile);
@@ -945,6 +1079,7 @@
       const body = { id: p.id, active: Boolean(fd.get('active')) };
       for (const k of ['name', 'price', 'sku', 'link', 'description', 'keywords', 'sort']) body[k] = fd.get(k);
       for (const k of ['image', 'audio', 'video', 'document']) body[k + '_file'] = files[k];
+      body.answers = answers.filter((a) => a.text || a.voice);
       try { await api('product_save', { body }); closeModal(); toast('Product saved'); views.products(); }
       catch (err) { $('#pErr', s).textContent = err.message; }
     };
@@ -965,17 +1100,34 @@
 
   views.rules = async () => {
     $('#view').innerHTML = page(
-      pageHead('Automation flows', 'Your rules run first, top to bottom. If none match, the built-in flow replies.', `<button class="btn primary" id="addR">${ic('plus', 'sm')} New rule</button>`),
-      `<div id="rlist">${loading()}</div>
+      pageHead('Automation', 'How the bot answers customers — like a real person, 24×7.', `<button class="btn" id="testBot">${ic('bot', 'sm')} Test your bot</button><button class="btn primary" id="addR">${ic('plus', 'sm')} New rule</button>`),
+      `<div class="card" style="margin-bottom:24px"><div class="card-head"><div class="ico">${ic('chat')}</div><div class="grow"><h3>Business answers</h3><p class="muted small">Delivery, payment, returns, address, timings — or any question you add. Product-specific answers live on each product.</p></div></div>
+        <div id="faqEd">${loading()}</div><div class="row" style="margin-top:14px"><button class="btn primary" id="faqSave">${ic('check', 'sm')} Save answers</button></div></div>
+       <h3 style="margin:0 0 12px">Custom rules <span class="muted small" style="font-weight:400">run first, top to bottom</span></h3>
+       <div id="rlist">${loading()}</div>
        <div class="card" style="margin-top:24px"><div class="card-head"><div class="ico">${ic('sparkle')}</div><div><h3>Built-in flow</h3><p class="muted small">Always on, after your rules</p></div></div>
         <div class="flow">
-          ${[['STOP / START', 'Unsubscribes or resubscribes the customer instantly.'], ['You took over the chat', 'The bot stays silent until you resume it.'], ['"agent", "human"…', 'Hands the chat to you and shows it under “Needs you”.'],
-            ['Product name or keyword', 'Photo + details → video → voice note → brochure → Order / More / Agent buttons.'], ['First message, "hi", "menu"', 'Welcome message + product list.'], ['Anything else', 'A polite fallback with buttons, at most once every few minutes.']]
+          ${[['Understands the question', 'Finds the product (even with typos) and what is asked — price, size, colour, stock, delivery, payment… in English or Hinglish.'],
+            ['Remembers the product', '“What colours?” after “saree price?” is answered about the saree. If unsure, it asks which product.'],
+            ['Answers like a person', 'Shows “typing…”, waits a natural moment, varies its wording, greets by time of day, replies with your text or voice note.'],
+            ['Product mentioned', 'Photo + details → video → voice note → brochure → Order / More / Agent buttons.'],
+            ['Doesn\'t know?', 'Says it will check, and flags the chat under “Needs you” so you can answer.'],
+            ['Always safe', 'STOP/START opt-out, pauses when you take over, never spams, and is honest if asked “are you a bot?”.']]
             .map(([b, t], i) => `<div class="flow-step"><span class="n">${i + 1}</span><div><b>${b}</b><span>${t}</span></div></div>`).join('')}
         </div>
         <div class="note">${ic('info', 'sm')}<span>“Order now” marks the customer as a <b>hot lead</b>, tags the product, and hands the chat to you. Edit all the texts in Settings.</span></div>
        </div>`);
     $('#addR').onclick = () => ruleModal({ trigger_type: 'contains', actions: [{ type: 'text', text: '' }], priority: 100, active: true });
+    $('#testBot').onclick = botTester;
+    Promise.all([loadIntents(), api('faq')]).then(([, r]) => {
+      const faq = r.faq || [];
+      if (!faq.length) faq.push({ intent: 'delivery', text: '', voice: null }, { intent: 'payment', text: '', voice: null });
+      const ed = answersEditor($('#faqEd'), faq, BUSINESS_Q);
+      cleanupView = () => ed.stop();
+      $('#faqSave').onclick = async () => {
+        try { await api('faq_save', { body: { faq: faq.filter((a) => a.text || a.voice) } }); toast('Answers saved'); } catch (e) { fail(e); }
+      };
+    }).catch(fail);
     try {
       if (!products.length) products = (await api('products')).products;
       const rules = (await api('rules')).rules.sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100) || a.id - b.id);
@@ -1199,6 +1351,13 @@
           ${sw('fallback_enabled', "Reply when the bot doesn't understand")}
           ${area('fallback_text', 'Fallback reply')}
           <div class="note">${ic('info', 'sm')}<span>{{name}} becomes the customer's name and {{business}} your business name.</span></div>
+        </div>
+        <div class="card"><div class="card-head"><div class="ico">${ic('sparkle')}</div><h3>Talk like a person</h3></div>
+          ${sw('human_mode', 'Human-like replies', 'Natural typing pauses, friendly greetings, varied wording')}
+          ${sw('typing_indicator', 'Show “typing…” to customers', 'Uses WhatsApp\'s official typing indicator before each reply')}
+          <div class="grid2">${text('persona_name', 'Assistant name', 'e.g. Riya — used if a customer asks who they are talking to')}${text('timezone', 'Time zone', 'for Good morning / evening')}</div>
+          <div class="grid2">${num('typing_min_ms', 'Shortest typing pause (ms)')}${num('typing_max_ms', 'Longest typing pause (ms)')}</div>
+          <div class="note">${ic('shield', 'sm')}<span>The assistant is friendly and natural, but always honest: if a customer asks whether they're chatting with a bot, it says so and offers a real person.</span></div>
         </div>
         <div class="card"><div class="card-head"><div class="ico">${ic('shield')}</div><h3>Keep your number safe</h3></div>
           <div class="note">${ic('shield', 'sm')}<span>Built to WhatsApp's Business policy: replies only within 24 hours, templates after that, instant opt-out and no reply loops. Numbers get restricted when customers block or report them, so keep messages useful and wanted.</span></div>
