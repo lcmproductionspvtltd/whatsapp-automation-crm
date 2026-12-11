@@ -2466,3 +2466,26 @@ details.card[open] > summary {
   color: var(--muted);
   line-height: 1.45;
 }
+
+/* Install-app instructions */
+.install-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.install-steps li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--brand-50);
+  line-height: 1.45;
+}
+.install-steps li .i {
+  flex: none;
+  margin-top: 2px;
+  color: var(--brand);
+}

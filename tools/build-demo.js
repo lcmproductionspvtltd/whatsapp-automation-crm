@@ -67,6 +67,7 @@ const copyDir = (from, to) => {
 copyDir(path.join(root, 'public', 'js'), path.join(out, 'js'));
 copyDir(path.join(root, 'public', 'css'), path.join(out, 'css'));
 for (const f of ['icon.svg', 'manifest.json']) fs.copyFileSync(path.join(root, 'public', f), path.join(out, f));
+fs.cpSync(path.join(root, 'public', 'icons'), path.join(out, 'icons'), { recursive: true });
 
 let html = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
 html = html.replace(

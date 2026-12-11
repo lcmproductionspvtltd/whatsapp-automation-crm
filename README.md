@@ -60,6 +60,19 @@ The backup contains your WhatsApp token and customer chats, so never put it anyw
 | 🧭 **Setup guide** | A built-in step-by-step guide that checks your progress live. Every setting has a hint underneath. |
 | 🔑 **Accounts** | Owner and client accounts, each with its own number and data. Sign-up is off by default. |
 
+## Install as an app (phone & computer)
+
+The CRM is a full PWA (installable web app): its own icon, full-screen window, a badge with the number of chats waiting for you, and instant start-up.
+
+| Device | How |
+|---|---|
+| **Android** (Chrome) | Open your CRM link → **Install app** (in the menu, under *More*, or *Settings*) |
+| **iPhone / iPad** (Safari) | **Share** → **Add to Home Screen** → **Add** |
+| **Windows / Mac** (Chrome or Edge) | **Install** in the left menu, or the install icon in the address bar |
+| **Mac** (Safari) | **File → Add to Dock…** |
+
+Installing needs an **https** address — your Render link, or the tunnel address when running on your computer (`localhost` also works on the same computer). Chats and data always come live from your server; the app itself only caches its screens.
+
 ## Keeping your number safe
 
 The software follows WhatsApp's Business policy for you:

@@ -27,18 +27,22 @@ function renderShell() {
           .join('')}
         <a class="nav-item mob" id="moreBtn">${ic('more')}<span>More</span><b class="dot hidden" data-dot="connect"></b></a>
         <div class="spacer"></div>
+        <a class="nav-item desk hidden" data-install title="Install app">${ic('download')}<span>Install</span></a>
         <a class="nav-item desk" id="logoutBtn" title="Log out">${ic('logout')}<span>Logout</span></a>
       </nav>
       <main class="main" id="view"></main>
     </div>`;
   $$('.nav-item[data-view]').forEach((a) => (a.onclick = () => go(a.dataset.view)));
   $('#logoutBtn').onclick = logout;
+  $('.nav [data-install]').onclick = installApp;
+  refreshInstallButtons();
   $('#moreBtn').onclick = () => {
     const items = NAV.filter((n) => !n[3] && (!n[4] || owner));
     const s = modal({
       title: 'More',
       body: `<div class="menu-list" style="padding:4px 0">
       ${items.map(([v, i, t]) => `<button data-go="${v}">${ic(i)}<span class="grow">${v === 'connect' ? (meInfo.connected ? 'WhatsApp number' : 'Connect WhatsApp') : t}</span>${v === 'connect' && !meInfo.connected ? '<span class="pill red">Not connected</span>' : ''}</button>`).join('')}
+      <button data-install class="hidden" id="mInstall">${ic('download')}<span class="grow">Install app</span><span class="pill">Free</span></button>
       <button class="danger" id="mLogout">${ic('logout')}<span>Log out</span></button></div>`,
     });
     $$('[data-go]', s).forEach(
@@ -48,6 +52,11 @@ function renderShell() {
           go(b.dataset.go);
         }),
     );
+    $('#mInstall', s).onclick = () => {
+      closeModal();
+      installApp();
+    };
+    refreshInstallButtons();
     $('#mLogout', s).onclick = () => {
       closeModal();
       logout();
@@ -57,12 +66,16 @@ function renderShell() {
 }
 function setDots(human) {
   $$('[data-dot=connect]').forEach((d) => d.classList.toggle('hidden', Boolean(meInfo.connected)));
-  if (human !== undefined) $$('[data-dot=human]').forEach((d) => d.classList.toggle('hidden', !human));
+  if (human !== undefined) {
+    $$('[data-dot=human]').forEach((d) => d.classList.toggle('hidden', !human));
+    setAppBadge(Number(human) || 0);
+  }
 }
 async function logout() {
   await api('logout', { body: {} }).catch(() => {});
   me = null;
   chat.id = null;
+  setAppBadge(0);
   audio.pause();
   meInfo = await api('me').catch(() => meInfo);
   showAuth(false);

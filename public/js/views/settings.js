@@ -75,6 +75,11 @@ views.options = async () => {
         <label class="field"><span>New password</span><input name="password" type="password" minlength="6" required autocomplete="new-password"></label></div>
       <button class="btn" style="margin-top:16px">Update password</button>
     </form>
+    <div class="card" style="margin-top:18px"><div class="card-head"><div class="ico">${ic('phone')}</div><h3>App on your phone &amp; computer</h3></div>
+      <p class="muted">${pwa.installed() ? '✅ You are using the installed app.' : 'Install the CRM as an app: its own icon on your home screen or desktop, full screen, and a badge with the number of chats waiting for you.'}</p>
+      ${hint('Works on Android (Chrome), iPhone/iPad (Safari → Share → Add to Home Screen), Windows and Mac (Chrome or Edge → Install; Safari → File → Add to Dock). Open the CRM on each device and install it there. Needs an https address, like your Render link.')}
+      <div class="row" style="margin-top:14px"><button class="btn primary hidden" data-install id="sInstall">${ic('download', 'sm')} Install app</button></div>
+    </div>
     <div class="card" style="margin-top:18px"><div class="card-head"><div class="ico">${ic('download')}</div><h3>Backup &amp; restore</h3></div>
       <p class="muted">One file with everything in this account: WhatsApp connection, contacts, chats, products, voice notes, answers and settings.</p>
       ${hint("Download a backup after changing products or answers. On a free host without a disk (like Render's free plan) data is wiped when the server restarts — just restore this file afterwards.")}
@@ -99,6 +104,8 @@ views.options = async () => {
       fail(err);
     }
   };
+  $('#sInstall').onclick = installApp;
+  refreshInstallButtons();
   $('#restoreFile').onchange = async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
