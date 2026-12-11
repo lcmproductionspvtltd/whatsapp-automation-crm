@@ -715,6 +715,24 @@
       for (const [k, v] of Object.entries(body)) if (k in DEFAULTS && !String(v).startsWith('••••')) ws.set(k, v);
       return { ok: true };
     },
+    catalog_info: () => ({
+      connected: true,
+      waba: true,
+      catalog_id: '',
+      catalog_name: '',
+      catalog_send: 'card',
+      catalog_menu: '0',
+      linked_products: 0,
+      commerce: null,
+    }),
+    catalog_detect: () => {
+      throw new Error(
+        'This is the live demo — in your own copy this finds the catalog linked to your WhatsApp Business Account.',
+      );
+    },
+    catalog_set: () => {
+      throw new Error('This is the live demo — link your catalog in your own copy.');
+    },
     connect: () => ({ ok: true, info: { display_phone_number: 'Demo number', verified_name: 'Kerala Silks' } }),
     disconnect: () => {
       throw new Error('This is the live demo — connect / disconnect works in your own copy.');

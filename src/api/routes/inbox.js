@@ -1,5 +1,6 @@
 // API: Conversations, messages and contacts.
 'use strict';
+const languages = require('../../bot/languages');
 const store = require('../../store');
 const bot = require('../../bot/engine');
 const messenger = require('../../whatsapp/messenger');
@@ -68,6 +69,7 @@ module.exports = {
     if (!messenger.windowOpen(c)) fail('The 24-hour window is closed. Send a template first.');
     const paused = c.bot_paused;
     c.bot_paused = false;
+    c._lang = c.lang || languages.defaultLang(ws); // product card in the customer's language
     try {
       await bot.sendProduct(ws, c, body.product_id, { intro: false });
     } finally {

@@ -37,6 +37,11 @@ async function botTester() {
     else if (r.type === 'list')
       inner = `${r.header ? `<b>${esc(r.header)}</b><br>` : ''}${wfmt(r.body)}<div class="sim-btns"><button type="button" data-list>${ic('list', 'sm')} ${esc(r.button || 'View')}</button></div>
         <div class="sim-list hidden">${r.sections.map((sec) => sec.rows.map((row) => `<button type="button" data-btn="${esc(row.id)}" data-t="${esc(row.title)}"><b>${esc(row.title)}</b>${row.description ? `<span>${esc(row.description)}</span>` : ''}</button>`).join('')).join('')}</div>`;
+    else if (r.type === 'product') {
+      const p = products.find((x) => x.retailer_id === r.retailer_id);
+      inner = `<div class="cat-item">${p && p.image_file ? `<div class="media"><img src="${media(p.image_file)}" alt=""></div>` : `<div class="cat-ico">${ic('grid', 'lg')}</div>`}<b>${esc(r.name || r.retailer_id)}</b>${p && p.price ? `<span>${esc(p.price)}</span>` : ''}${r.text ? `<span class="muted small">${esc(r.text)}</span>` : ''}<div class="sim-btns"><button type="button" disabled>${ic('bag', 'sm')} View · Add to cart</button></div></div>`;
+    } else if (r.type === 'catalog')
+      inner = `${wfmt(r.text || '')}<div class="sim-btns"><button type="button" disabled>${ic('grid', 'sm')} View catalog</button></div>`;
     else inner = `<i>${esc(r.text || r.type)}</i>`;
     return `<div class="bubble in">${inner}<span class="foot">${time()}</span><div class="clear"></div></div>`;
   };

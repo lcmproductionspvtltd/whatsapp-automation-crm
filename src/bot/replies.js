@@ -68,6 +68,8 @@ const ML = {
   order_q: ['ഓർഡർ ചെയ്യട്ടെ? 😊', 'ഒന്ന് ബുക്ക് ചെയ്യട്ടെ?'],
   intro: ['തീർച്ചയായും! വിവരങ്ങൾ ഇതാ 👇', 'ഇതാ 😊'],
   menu_empty: 'പ്രോഡക്റ്റ് ലിസ്റ്റ് അപ്ഡേറ്റ് ചെയ്യുകയാണ്. ഞങ്ങളുടെ ടീം ഉടൻ സഹായിക്കും 🙏',
+  cart_received:
+    'ഓർഡറിന് നന്ദി 🎉 ലഭിച്ചത്: *{{product}}*. ആകെ തുക, ഡെലിവറി, പേയ്മെന്റ് എന്നിവ ഞങ്ങളുടെ ടീം ഉടൻ ഇവിടെ സ്ഥിരീകരിക്കും 🙏',
   hello: ['നമസ്കാരം {{name}}! 😊'],
   want_order: 'ഓർഡർ ചെയ്യണോ *{{product}}*?',
   ordered:
@@ -100,6 +102,8 @@ const EN = {
   ...AUTO,
   intro: ['Sure! Here are the details 😊', 'Of course! Sharing the details now 👇', 'Here you go 😊'],
   menu_empty: 'Our product list is being updated. A team member will help you shortly 🙏',
+  cart_received:
+    'Thank you for your order 🎉 We received: *{{product}}*. Our team will confirm the total, delivery and payment with you here shortly 🙏',
   hello: ['{{greeting}} {{name}}! 😊', 'Hi {{name}}! 👋', 'Hello {{name}} 😊'],
   want_order: 'Would you like to order *{{product}}*?',
   ordered:
@@ -136,6 +140,8 @@ const MG = {
   order_q: ['Order cheyyatte? 😊', 'Onnu book cheyyatte?'],
   intro: ['Theerchayaayum! Details ithaa 👇', 'Ithaa 😊'],
   menu_empty: 'Product list update cheyyukayaanu. Njangalude team udane sahaayikkum 🙏',
+  cart_received:
+    'Order-inu nanni 🎉 Kittiyath: *{{product}}*. Total, delivery, payment ellaam njangalude team udane ivide confirm cheyyum 🙏',
   hello: ['Namaskaram {{name}}! 😊'],
   want_order: '*{{product}}* order cheyyano?',
   ordered:
@@ -182,6 +188,8 @@ const HI = {
   order_q: ['क्या आप ऑर्डर करना चाहेंगे? 😊', 'आपके लिए एक बुक कर दें?'],
   intro: ['ज़रूर! ये रहीं डिटेल्स 👇', 'ये लीजिए 😊'],
   menu_empty: 'प्रोडक्ट लिस्ट अपडेट हो रही है। हमारी टीम जल्द ही आपकी मदद करेगी 🙏',
+  cart_received:
+    'आपके ऑर्डर के लिए धन्यवाद 🎉 हमें मिला: *{{product}}*। कुल राशि, डिलीवरी और पेमेंट हमारी टीम जल्द ही यहीं कन्फ़र्म करेगी 🙏',
   hello: ['नमस्ते {{name}}! 😊'],
   want_order: 'क्या आप *{{product}}* ऑर्डर करना चाहेंगे?',
   ordered:
@@ -228,6 +236,8 @@ const AR = {
   order_q: ['هل تود أن تطلبه؟ 😊', 'هل أحجز لك واحداً؟'],
   intro: ['بالتأكيد! إليك التفاصيل 👇', 'تفضل 😊'],
   menu_empty: 'قائمة المنتجات قيد التحديث. سيساعدك أحد أعضاء فريقنا قريباً 🙏',
+  cart_received:
+    'شكراً لطلبك 🎉 استلمنا: *{{product}}*. سيؤكد فريقنا المبلغ الإجمالي والتوصيل والدفع معك هنا قريباً 🙏',
   hello: ['مرحباً {{name}}! 😊'],
   want_order: 'هل تود طلب *{{product}}*؟',
   ordered: 'اختيار رائع 🎉 سجلت طلبك لـ *{{product}}*. سيؤكد فريقنا السعر والتوصيل والدفع معك هنا قريباً 🙏',
@@ -261,4 +271,4 @@ const V = (c, key) => [].concat(L(c)[key] || EN[key]).join('\n---\n');
 // A setting with a version per language (welcome_text, welcome_text_ml, welcome_text_hi …)
 const S = (ws, c, key) => pick(c._lang || 'en', (l) => ws.get(l === 'en' ? key : `${key}_${l}`));
 
-module.exports = { L, V, S, BANKS };
+module.exports = { L, V, S };

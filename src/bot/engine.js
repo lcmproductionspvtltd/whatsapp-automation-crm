@@ -138,7 +138,16 @@ async function sendProduct(ws, c, id, { intro = true } = {}) {
   if (!p) return say(ws, c, { type: 'text', text: L(c).unavailable });
   remember(ws, c, p);
   if (intro && ws.get('human_mode') === '1') await say(ws, c, { type: 'text', text: V(c, 'intro') });
-  if (p.image_file) await say(ws, c, { type: 'image', file: p.image_file, caption: caption(p) });
+  if (useCatalogItem(ws, p))
+    // native WhatsApp catalog item: photo, price, "View" and add-to-cart, straight from Commerce Manager
+    await say(ws, c, {
+      type: 'product',
+      catalog_id: ws.get('catalog_id'),
+      retailer_id: p.retailer_id,
+      name: p.name,
+      text: p.description ? p.description.slice(0, 300) : '',
+    });
+  else if (p.image_file) await say(ws, c, { type: 'image', file: p.image_file, caption: caption(p) });
   else await say(ws, c, { type: 'text', text: caption(p) });
   if (p.video_file) await say(ws, c, { type: 'video', file: p.video_file });
   if (p.audio_file) await say(ws, c, { type: 'audio', file: p.audio_file });
@@ -165,8 +174,16 @@ async function sendProduct(ws, c, id, { intro = true } = {}) {
   );
 }
 
+const useCatalogItem = (ws, p) =>
+  ws.get('catalog_send') === 'catalog' && Boolean(ws.get('catalog_id') && p.retailer_id);
+
 async function sendMenu(ws, c, page = 1, intro) {
   const all = ws.products.filter((p) => p.active).sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.id - b.id);
+  // "View catalog" button that opens your whole WhatsApp catalog
+  if (page === 1 && ws.get('catalog_menu') === '1' && ws.get('catalog_id')) {
+    const thumb = all.find((p) => p.retailer_id);
+    return say(ws, c, { type: 'catalog', text: intro || S(ws, c, 'menu_body'), thumb: thumb && thumb.retailer_id });
+  }
   if (!all.length)
     return say(ws, c, {
       type: 'text',
@@ -572,6 +589,27 @@ function handle(ws, contactId, { text = '', button = null, first = false }) {
   });
 }
 
+/** A cart sent from the WhatsApp catalog: hot lead, tagged, handed to you, confirmed to the customer. */
+function order(ws, contactId, cart) {
+  return enqueue(`${ws.id}:${contactId}`, async () => {
+    const c = ws.contact(contactId);
+    if (!c) return;
+    const names = ((cart && cart.product_items) || []).map((it) => {
+      const p = ws.products.find((x) => x.retailer_id && x.retailer_id === it.product_retailer_id);
+      return p ? p.name : it.product_retailer_id;
+    });
+    c.stage = 'hot lead';
+    for (const n of names) addTag(ws, c, 'ordered: ' + n);
+    c._lang = c.lang || languages.defaultLang(ws);
+    if (ws.get('bot_enabled') !== '1' || c.opted_out) {
+      c.needs_reply = true;
+      ws.save('contacts');
+      return;
+    }
+    await handoff(ws, c, fill(ws, L(c).cart_received, c, { product: names.join(', ') }));
+  });
+}
+
 /** "Test your bot": run the same brain on a pretend customer and return what it would send. */
 async function simulate(ws, c, { text = '', button = null }) {
   c.sim = [];
@@ -584,4 +622,4 @@ async function simulate(ws, c, { text = '', button = null }) {
   return out;
 }
 
-module.exports = { handle, simulate, sendProduct };
+module.exports = { handle, simulate, sendProduct, order };

@@ -645,9 +645,6 @@ const wordMatch = (w, k) =>
     /^(vila|ethra|kittu|venam|vanga|niram|evide|samaya|nanni|sukha|alavu|valipp)/.test(k) &&
     w.startsWith(k));
 
-/** Language of a message: en / ml / mg / hi / ar, or null when it gives no clue. */
-const detectLang = (raw) => languages.detect(raw);
-
 /** Does the (normalised) message contain this phrase? Single words allow 1 typo; phrases need each word in order. */
 function contains(text, tokens, phrase) {
   const p = norm(phrase);
@@ -755,4 +752,4 @@ function variant(text) {
   return parts.length ? parts[Math.floor(Math.random() * parts.length)] : '';
 }
 
-module.exports = { INTENTS, analyse, findProducts, matchesWords, contains, variant, detectLang };
+module.exports = { INTENTS, analyse, findProducts, matchesWords, contains, variant };

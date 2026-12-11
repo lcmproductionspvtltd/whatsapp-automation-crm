@@ -35,6 +35,7 @@ module.exports = {
         products: ws.products.length > 0,
         answers: answers > 0,
         templates: Boolean(m.templates),
+        catalog: Boolean(ws.get('catalog_id')),
         tested: ws.get('setup_tested') === '1',
         tech_provider: Boolean(m.tech_provider),
         platform: Boolean(P.app_id && P.config_id && P.app_secret),

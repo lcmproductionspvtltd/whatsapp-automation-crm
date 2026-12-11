@@ -154,7 +154,61 @@ const phoneInfo = (ws) =>
     `${ws.get('phone_number_id')}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,status`,
   );
 
+// ---------- WhatsApp Catalog (Meta Commerce Manager) ----------
+// Catalogs connected to the WhatsApp Business Account. Needs the catalog_management permission on the token.
+async function catalogs(ws) {
+  if (!ws.get('waba_id')) throw new Error('Add your WhatsApp Business Account ID in "Connect WhatsApp" first.');
+  const d = await graph(ws, 'GET', `${ws.get('waba_id')}/product_catalogs?fields=id,name,product_count`);
+  return d.data || [];
+}
+
+// Every product in a catalog (follows paging)
+async function catalogProducts(ws, catalogId) {
+  const fields = 'id,retailer_id,name,description,price,currency,image_url,availability,visibility,url';
+  const all = [];
+  let after = '';
+  for (let page = 0; page < 50; page++) {
+    const d = await graph(
+      ws,
+      'GET',
+      `${catalogId}/products?fields=${fields}&limit=100${after ? `&after=${encodeURIComponent(after)}` : ''}`,
+    );
+    all.push(...(d.data || []));
+    after = d.paging && d.paging.next && d.paging.cursors && d.paging.cursors.after;
+    if (!after) break;
+  }
+  return all;
+}
+
+// Shopping buttons on WhatsApp: catalog icon on your profile, and the cart
+const commerceSettings = (ws) =>
+  graph(ws, 'GET', `${ws.get('phone_number_id')}/whatsapp_commerce_settings`).then((d) => (d.data || [])[0] || {});
+const setCommerceSettings = (ws, { cart, visible }) =>
+  graph(
+    ws,
+    'POST',
+    `${ws.get('phone_number_id')}/whatsapp_commerce_settings?is_cart_enabled=${Boolean(cart)}&is_catalog_visible=${Boolean(visible)}`,
+  );
+
+// Download a catalog product photo so it can also be used in normal messages
+async function downloadUrl(ws, url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'User-Agent': 'WhatsAppCRM/1.0' } });
+  if (!res.ok) throw new Error(`Image download failed (${res.status})`);
+  const type = (res.headers.get('content-type') || 'image/jpeg').split(';')[0];
+  if (!/^image\/(jpeg|png)$/.test(type)) throw new Error('Catalog image is not JPG or PNG');
+  const name = `image_${crypto.randomBytes(10).toString('hex')}${type === 'image/png' ? '.png' : '.jpg'}`;
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > 5 * 1024 * 1024) throw new Error('Catalog image is over 5 MB');
+  fs.writeFileSync(ws.uploadPath(name), buf);
+  return name;
+}
+
 module.exports = {
+  catalogs,
+  catalogProducts,
+  commerceSettings,
+  setCommerceSettings,
+  downloadUrl,
   send,
   mediaId,
   downloadMedia,

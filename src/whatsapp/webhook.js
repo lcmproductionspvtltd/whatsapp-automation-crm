@@ -106,10 +106,44 @@ function describe(m) {
       };
     case 'reaction':
       return { type: t, body: `Reacted ${m.reaction.emoji || ''}` };
-    case 'order':
-      return { type: t, body: `🛒 Order: ${(m.order.product_items || []).length} item(s)` };
+    case 'order': {
+      const items = (m.order && m.order.product_items) || [];
+      return {
+        type: t,
+        body: `🛒 Cart order: ${items.length} item(s)`,
+        order: m.order || {},
+        text: (m.order && m.order.text) || '',
+      };
+    }
   }
   return { type: t || 'unknown', body: `[${t || 'unsupported'} message]` };
+}
+
+/** "🛒 Cart order: 2 × Kasavu Saree (₹3,250) … Total ₹6,500" */
+function orderSummary(ws, order) {
+  const items = (order && order.product_items) || [];
+  let total = 0,
+    currency = '';
+  const lines = items.map((it) => {
+    const p = ws.products.find((x) => x.retailer_id && x.retailer_id === it.product_retailer_id);
+    const qty = Number(it.quantity) || 1;
+    const price = Number(it.item_price) || 0;
+    total += qty * price;
+    currency = it.currency || currency;
+    return `${qty} × ${p ? p.name : it.product_retailer_id}${price ? ` (${money(price, it.currency)})` : ''}`;
+  });
+  return `🛒 Cart order\n${lines.join('\n')}${total ? `\nTotal: ${money(total, currency)}` : ''}${order && order.text ? `\nNote: ${order.text}` : ''}`;
+}
+function money(n, currency) {
+  try {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: currency || 'INR',
+      maximumFractionDigits: 2,
+    }).format(n);
+  } catch {
+    return `${n} ${currency || ''}`.trim();
+  }
 }
 
 async function onMessage(ws, m, profile) {
@@ -152,6 +186,13 @@ async function onMessage(ws, m, profile) {
       .catch((e) => console.error('[media]', e.message));
   }
   if (d.type === 'reaction') return; // never auto-reply to reactions
+  if (d.type === 'order') {
+    // cart sent from the WhatsApp catalog: show what was ordered, mark as hot lead, confirm to the customer
+    msg.body = orderSummary(ws, d.order);
+    ws.saveChat(c.id);
+    await bot.order(ws, c.id, d.order);
+    return;
+  }
   await bot.handle(ws, c.id, { text: d.text || '', button: d.button || null, first });
 }
 

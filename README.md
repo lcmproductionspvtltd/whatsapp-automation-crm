@@ -21,57 +21,60 @@ A self-contained WhatsApp CRM and auto-reply bot for any business, built **only*
    - The free tunnel address changes every time you restart, so you'd have to update the webhook in Meta each time. For a fixed address, host on Render (below).
 3. Log in with the **first login**:
 
-   | Username | Password |
-   |---|---|
-   | `admin` | `Admin@1234` |
+   | Username | Password     |
+   | -------- | ------------ |
+   | `admin`  | `Admin@1234` |
 
    You must choose your own password right after logging in. To use a different first login, set `ADMIN_USERNAME` / `ADMIN_PASSWORD` before the first start.
+
 4. Open **Setup** in the menu and follow the steps. It walks you through Meta Business Suite, the Meta app, connecting your number, the webhook, products, answers and testing, and ticks each step off as you finish it.
 
 **Cloud (Render):**
 
-| Plan | Blueprint file | Cost | Your data |
-|---|---|---|---|
-| **Starter** (recommended for real use) | `render.yaml` | ~$7/month + disk | Kept safely on a 1 GB disk |
-| **Free** | `render-free.yaml` | $0, no card | Wiped on every restart/sleep — see below |
+| Plan                                   | Blueprint file     | Cost             | Your data                                |
+| -------------------------------------- | ------------------ | ---------------- | ---------------------------------------- |
+| **Starter** (recommended for real use) | `render.yaml`      | ~$7/month + disk | Kept safely on a 1 GB disk               |
+| **Free**                               | `render-free.yaml` | $0, no card      | Wiped on every restart/sleep — see below |
 
-In Render: **New → Blueprint → this repo**, and for the free plan type `render-free.yaml` as the *Blueprint Path*.
+In Render: **New → Blueprint → this repo**, and for the free plan type `render-free.yaml` as the _Blueprint Path_.
 
 **Using the free plan:** Render asks for an `ADMIN_PASSWORD` — that becomes your login (user `admin`) and survives restarts. The free server sleeps after 15 minutes without visits; the next WhatsApp message wakes it (the first reply can take ~1 minute) and it starts with an empty disk. To bring your products, answers, voice notes and WhatsApp connection back automatically:
+
 1. Set everything up, then **Settings → Backup & restore → Download backup**.
-2. Put the file somewhere the server can download it — e.g. a **private** GitHub repo — and in Render → *Environment* add `RESTORE_URL` (the file's raw link) and, for a private repo, `RESTORE_TOKEN` (a read-only GitHub token).
+2. Put the file somewhere the server can download it — e.g. a **private** GitHub repo — and in Render → _Environment_ add `RESTORE_URL` (the file's raw link) and, for a private repo, `RESTORE_TOKEN` (a read-only GitHub token).
 3. Download a fresh backup whenever you change products or answers. Chats since the last backup are lost on restart.
-The backup contains your WhatsApp token and customer chats, so never put it anywhere public.
+   The backup contains your WhatsApp token and customer chats, so never put it anywhere public.
 
 ---
 
 ## Features
 
-| | |
-|---|---|
-| 💬 **Inbox** | All WhatsApp chats with photos, videos, files and voice notes, live ✓✓ ticks, "Needs you" and "Hot leads" filters, contact panel with stage, tags and notes. |
-| 🎤 **Voice notes** | Record in the browser. Recordings arrive as real WhatsApp voice notes (they're converted to Ogg/Opus inside the app). Incoming voice notes play with a waveform and 1× / 1.5× / 2× speed. |
-| 🧠 **Understands customers** | Finds the product (even with typos) and the question: price, stock, size, colour, material, discount, photos, order, delivery, payment, returns, address, timings. Works in **English, Malayalam, Manglish, Hindi (and Hinglish) and Arabic**, offline, with no AI service fees. |
-| 🌐 **Multi-language replies** | Pick any mix of English, മലയാളം, Manglish, हिन्दी and العربية in *Settings → Languages*. The bot replies in the language each customer writes in (or always in your main language). Every message and answer has a box per language. |
-| 🧭 **Automation guide** | *Automation → Guide* walks you through the bot step by step with live progress: languages, welcome message, products, voice notes, answers, rules, test, go live. |
-| 🛍️ **Product answers** | Each product has a photo, video, brochure, your voice note, and answers per question as text in each of your languages and/or a voice note. |
-| 🙂 **Human-like replies** | WhatsApp's "typing…" indicator, natural pauses, greetings by time of day, varied wording and small talk. It answers honestly if asked "are you a bot?". |
-| 🧷 **Remembers the conversation** | "Saree price?" then "colours?" is answered about the saree. A plain "yes" after "Order now?" places the order. |
-| ⚡ **Automation** | Business answers (delivery, payment, address…), custom rules (text, photo, voice, buttons, product, hand-over, tag, stage) and a **Test your bot** chat. |
-| 📲 **Coexistence** | Optional: keep the **WhatsApp Business app** on the same number using Meta's Embedded Signup. Contacts and up to 6 months of chats are imported, and the bot pauses when you reply from your phone. |
-| 🧭 **Setup guide** | A built-in step-by-step guide that checks your progress live. Every setting has a hint underneath. |
-| 🔑 **Accounts** | Owner and client accounts, each with its own number and data. Sign-up is off by default. |
+|                                   |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 💬 **Inbox**                      | All WhatsApp chats with photos, videos, files and voice notes, live ✓✓ ticks, "Needs you" and "Hot leads" filters, contact panel with stage, tags and notes.                                                                                                                                                                                                                                                                                                                                                                  |
+| 🎤 **Voice notes**                | Record in the browser. Recordings arrive as real WhatsApp voice notes (they're converted to Ogg/Opus inside the app). Incoming voice notes play with a waveform and 1× / 1.5× / 2× speed.                                                                                                                                                                                                                                                                                                                                     |
+| 🧠 **Understands customers**      | Finds the product (even with typos) and the question: price, stock, size, colour, material, discount, photos, order, delivery, payment, returns, address, timings. Works in **English, Malayalam, Manglish, Hindi (and Hinglish) and Arabic**, offline, with no AI service fees.                                                                                                                                                                                                                                              |
+| 🌐 **Multi-language replies**     | Pick any mix of English, മലയാളം, Manglish, हिन्दी and العربية in _Settings → Languages_. The bot replies in the language each customer writes in (or always in your main language). Every message and answer has a box per language.                                                                                                                                                                                                                                                                                          |
+| 🛍️ **WhatsApp Catalog**           | _Products → WhatsApp Catalog_: find the catalog linked to your number, import products (photos, prices, descriptions) and keep them in sync — your voice notes, answers and keywords are kept. The bot can send the **native catalog item** (View · Add to cart) or a “View catalog” button, and **cart orders** arrive in the inbox as a summary with total: the customer gets a thank-you in their language, is marked a hot lead and the chat is flagged for you. Needs the `catalog_management` permission on your token. |
+| 🧭 **Automation guide**           | _Automation → Guide_ walks you through the bot step by step with live progress: languages, welcome message, products, voice notes, answers, rules, test, go live.                                                                                                                                                                                                                                                                                                                                                             |
+| 🛍️ **Product answers**            | Each product has a photo, video, brochure, your voice note, and answers per question as text in each of your languages and/or a voice note.                                                                                                                                                                                                                                                                                                                                                                                   |
+| 🙂 **Human-like replies**         | WhatsApp's "typing…" indicator, natural pauses, greetings by time of day, varied wording and small talk. It answers honestly if asked "are you a bot?".                                                                                                                                                                                                                                                                                                                                                                       |
+| 🧷 **Remembers the conversation** | "Saree price?" then "colours?" is answered about the saree. A plain "yes" after "Order now?" places the order.                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ⚡ **Automation**                 | Business answers (delivery, payment, address…), custom rules (text, photo, voice, buttons, product, hand-over, tag, stage) and a **Test your bot** chat.                                                                                                                                                                                                                                                                                                                                                                      |
+| 📲 **Coexistence**                | Optional: keep the **WhatsApp Business app** on the same number using Meta's Embedded Signup. Contacts and up to 6 months of chats are imported, and the bot pauses when you reply from your phone.                                                                                                                                                                                                                                                                                                                           |
+| 🧭 **Setup guide**                | A built-in step-by-step guide that checks your progress live. Every setting has a hint underneath.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 🔑 **Accounts**                   | Owner and client accounts, each with its own number and data. Sign-up is off by default.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 ## Install as an app (phone & computer)
 
 The CRM is a full PWA (installable web app): its own icon, full-screen window, a badge with the number of chats waiting for you, and instant start-up.
 
-| Device | How |
-|---|---|
-| **Android** (Chrome) | Open your CRM link → **Install app** (in the menu, under *More*, or *Settings*) |
-| **iPhone / iPad** (Safari) | **Share** → **Add to Home Screen** → **Add** |
-| **Windows / Mac** (Chrome or Edge) | **Install** in the left menu, or the install icon in the address bar |
-| **Mac** (Safari) | **File → Add to Dock…** |
+| Device                             | How                                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------------- |
+| **Android** (Chrome)               | Open your CRM link → **Install app** (in the menu, under _More_, or _Settings_) |
+| **iPhone / iPad** (Safari)         | **Share** → **Add to Home Screen** → **Add**                                    |
+| **Windows / Mac** (Chrome or Edge) | **Install** in the left menu, or the install icon in the address bar            |
+| **Mac** (Safari)                   | **File → Add to Dock…**                                                         |
 
 Installing needs an **https** address — your Render link, or the tunnel address when running on your computer (`localhost` also works on the same computer). Chats and data always come live from your server; the app itself only caches its screens.
 
@@ -129,16 +132,16 @@ data/                         Created at runtime: accounts, settings, chats, upl
 
 ## Configuration (optional environment variables)
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `PORT` | `3000` | Web server port |
-| `DATA_DIR` | `./data` | Where all data is stored. Back up this folder. |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `Admin@1234` | Owner login on a fresh install. If `ADMIN_PASSWORD` is set there is no forced password change. |
-| `RESTORE_URL` / `RESTORE_TOKEN` | — | On a fresh start, load the owner's data from this backup file (free hosts without a disk) |
-| `WA_PHONE_NUMBER_ID`, `WA_WABA_ID`, `WA_ACCESS_TOKEN`, `WA_APP_SECRET`, `WA_VERIFY_TOKEN`, `BUSINESS_NAME` | — | Optional: WhatsApp connection from the environment (only fills empty settings) |
-| `PUBLIC_URL` | (auto) | Fixed public address shown as the webhook URL |
-| `TUNNEL=1` or `--tunnel` | off | Desktop: open a Cloudflare quick tunnel for a public https address |
-| `WA_LOG_WEBHOOKS=1` | off | Print raw webhook events (troubleshooting) |
+| Variable                                                                                                   | Default                | Purpose                                                                                        |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------- |
+| `PORT`                                                                                                     | `3000`                 | Web server port                                                                                |
+| `DATA_DIR`                                                                                                 | `./data`               | Where all data is stored. Back up this folder.                                                 |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD`                                                                        | `admin` / `Admin@1234` | Owner login on a fresh install. If `ADMIN_PASSWORD` is set there is no forced password change. |
+| `RESTORE_URL` / `RESTORE_TOKEN`                                                                            | —                      | On a fresh start, load the owner's data from this backup file (free hosts without a disk)      |
+| `WA_PHONE_NUMBER_ID`, `WA_WABA_ID`, `WA_ACCESS_TOKEN`, `WA_APP_SECRET`, `WA_VERIFY_TOKEN`, `BUSINESS_NAME` | —                      | Optional: WhatsApp connection from the environment (only fills empty settings)                 |
+| `PUBLIC_URL`                                                                                               | (auto)                 | Fixed public address shown as the webhook URL                                                  |
+| `TUNNEL=1` or `--tunnel`                                                                                   | off                    | Desktop: open a Cloudflare quick tunnel for a public https address                             |
+| `WA_LOG_WEBHOOKS=1`                                                                                        | off                    | Print raw webhook events (troubleshooting)                                                     |
 
 ## Development
 
@@ -150,11 +153,11 @@ npm run demo              # rebuild the live demo in demo/
 
 ## Troubleshooting
 
-| Problem | Fix |
-|---|---|
-| Webhook won't verify | Use the exact Callback URL and Verify token from Setup / Connect, over **https**. On a desktop, start with the launcher (tunnel). |
-| Messages reach Meta but not the CRM | Subscribe the **messages** webhook field, and check the App secret belongs to the **same** Meta app. Setup shows when the last webhook arrived. |
-| "[190] … access token" | The token expired. Use a System User token that never expires (Setup, step 5). |
-| "[131047] Re-engagement message" | More than 24 hours have passed. Send a template. |
-| "[131030] Recipient not in allowed list" | The app is in development mode. Go live (Setup, step 8). |
-| Forgot the admin password | Stop the app, delete `data/accounts.json` and `data/sessions.json`, then start again. The first login is reset to `admin` / `Admin@1234`. This also removes other logins, but all chats and products stay in `data/ws/`. |
+| Problem                                  | Fix                                                                                                                                                                                                                      |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Webhook won't verify                     | Use the exact Callback URL and Verify token from Setup / Connect, over **https**. On a desktop, start with the launcher (tunnel).                                                                                        |
+| Messages reach Meta but not the CRM      | Subscribe the **messages** webhook field, and check the App secret belongs to the **same** Meta app. Setup shows when the last webhook arrived.                                                                          |
+| "[190] … access token"                   | The token expired. Use a System User token that never expires (Setup, step 5).                                                                                                                                           |
+| "[131047] Re-engagement message"         | More than 24 hours have passed. Send a template.                                                                                                                                                                         |
+| "[131030] Recipient not in allowed list" | The app is in development mode. Go live (Setup, step 8).                                                                                                                                                                 |
+| Forgot the admin password                | Stop the app, delete `data/accounts.json` and `data/sessions.json`, then start again. The first login is reset to `admin` / `Admin@1234`. This also removes other logins, but all chats and products stay in `data/ws/`. |

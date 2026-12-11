@@ -24,6 +24,10 @@ function preview(s) {
       return s.body + `\n[${s.button || 'View'}]`;
     case 'template':
       return `📋 Template: ${s.name}` + (s.params && s.params.length ? ` (${s.params.join(', ')})` : '');
+    case 'product':
+      return `🛍️ Catalog item: ${s.name || s.retailer_id}` + (s.text ? `\n${s.text}` : '');
+    case 'catalog':
+      return `🛍️ Catalog\n${s.text || ''}`.trim();
     default:
       return s.type;
   }
@@ -66,6 +70,24 @@ async function payload(ws, s) {
       };
       if (s.header) i.header = { type: 'text', text: cut(s.header, 60) };
       return { type: 'interactive', interactive: i };
+    }
+    // Native WhatsApp catalog item (photo, price, "View", add to cart)
+    case 'product': {
+      const i = {
+        type: 'product',
+        action: { catalog_id: String(s.catalog_id), product_retailer_id: String(s.retailer_id) },
+      };
+      if (s.text) i.body = { text: cut(s.text, 1024) };
+      return { type: 'interactive', interactive: i };
+    }
+    // "View catalog" message: opens your whole WhatsApp catalog
+    case 'catalog': {
+      const action = { name: 'catalog_message' };
+      if (s.thumb) action.parameters = { thumbnail_product_retailer_id: String(s.thumb) };
+      return {
+        type: 'interactive',
+        interactive: { type: 'catalog_message', body: { text: cut(s.text || 'Browse our catalog 🛍️', 1024) }, action },
+      };
     }
     case 'template': {
       const t = { name: s.name, language: { code: s.language || 'en_US' } };

@@ -54,6 +54,11 @@ const DEFAULTS = {
   typing_max_ms: '6000',
   persona_name: '',
   timezone: 'Asia/Kolkata',
+  catalog_id: '', // WhatsApp catalog (Meta Commerce Manager) linked to this number
+  catalog_name: '',
+  catalog_send: 'card', // card = photo + details message | catalog = native WhatsApp catalog item
+  catalog_menu: '0', // 1 = "View catalog" button instead of the product list
+  catalog_synced_at: '',
   send_delay_ms: '900',
   mark_as_read: '1',
 };

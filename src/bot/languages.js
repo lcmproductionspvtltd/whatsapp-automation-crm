@@ -191,20 +191,5 @@ const TEXT_DEFAULTS = {
     ar: 'أهلاً بعودتك! ستصلك الردود مجدداً. اكتب *menu* لعرض المنتجات.',
   },
 };
-const TEXT_KEYS = Object.keys(TEXT_DEFAULTS);
 
-module.exports = {
-  LANGS,
-  CODES,
-  CHAIN,
-  detect,
-  enabled,
-  defaultLang,
-  choose,
-  pick,
-  answerText,
-  hasContent,
-  WORDS,
-  TEXT_DEFAULTS,
-  TEXT_KEYS,
-};
+module.exports = { detect, enabled, defaultLang, choose, pick, answerText, hasContent, WORDS, TEXT_DEFAULTS };

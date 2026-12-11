@@ -3211,3 +3211,168 @@ ol.flow {
 .lc-sample {
   unicode-bidi: plaintext;
 }
+
+/* ===================== products ===================== */
+.toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.toolbar .input-icon {
+  min-width: 240px;
+}
+.chip em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.chip.on em {
+  color: inherit;
+}
+.pcard.off .pimg {
+  filter: grayscale(0.7);
+  opacity: 0.75;
+}
+.pflags {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pcard .pimg .pflags .pill {
+  position: static;
+  box-shadow: var(--shadow-sm);
+}
+.prow {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.pdesc {
+  font-size: 13px;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.gaps {
+  font-size: 12px;
+  color: var(--amber);
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.gaps.ok {
+  color: var(--brand-700);
+}
+.voice-tile {
+  margin-bottom: 12px;
+}
+.tabs.in-modal {
+  position: static;
+  margin: 0 0 14px;
+  box-shadow: none;
+  border-radius: 12px;
+}
+.cat-status.on {
+  border-color: color-mix(in srgb, var(--brand) 45%, var(--line));
+  background: linear-gradient(135deg, var(--brand-50), var(--surface) 60%);
+}
+.cat-status #catMsg .note {
+  align-items: flex-start;
+}
+.manual {
+  margin-top: 14px;
+  font-size: 13.5px;
+}
+.manual summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.how-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+.how-list li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.how-list .rm-n {
+  flex: none;
+  margin-top: 1px;
+}
+.how-list b {
+  display: block;
+  font-size: 14px;
+}
+.how-list span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+[data-panel='catalog'] > div > .card + .card {
+  margin-top: 16px;
+}
+.sim .cat-item {
+  display: grid;
+  gap: 4px;
+  min-width: 200px;
+}
+.sim .cat-item .cat-ico {
+  height: 90px;
+  border-radius: 8px;
+  background: var(--surface-3);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+@media (max-width: 900px) {
+  .toolbar .input-icon {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+  .toolbar .chips {
+    width: 100%;
+  }
+  .tabs.in-modal {
+    margin: 0 0 12px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    top: auto;
+    padding: 4px;
+  }
+  .pgrid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .pcard .pbody {
+    padding: 10px 12px 12px;
+  }
+  .pcard .prow {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .pcard .pname {
+    font-size: 14px;
+  }
+  .pcard .media-row,
+  .pcard .pdesc {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .pgrid {
+    grid-template-columns: 1fr 1fr;
+  }
+}

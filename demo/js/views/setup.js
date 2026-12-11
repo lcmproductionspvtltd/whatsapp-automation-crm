@@ -188,6 +188,19 @@ function setupSteps(d) {
       ],
       actions: [{ label: 'Open Templates', go: 'templates' }],
     },
+    {
+      id: 'catalog',
+      phase: 4,
+      auto: true,
+      title: 'Show your WhatsApp catalog (optional)',
+      why: 'Customers browse your products inside WhatsApp, see prices and send you a cart.',
+      how: [
+        `Create a catalog in ${ext('https://business.facebook.com/commerce', 'Commerce Manager')} and connect it to your number in WhatsApp Manager → <b>Catalog</b>.`,
+        'Open <b>Products → WhatsApp Catalog</b> → <b>Find my catalog</b> → <b>Import products</b>.',
+        'Choose whether the bot sends the native catalog item, and switch on the cart.',
+      ],
+      actions: [{ label: 'WhatsApp Catalog', go: 'products', productsTab: 'catalog' }],
+    },
 
     // ---------- 5. Owner: one-click connect & coexistence ----------
     ...(d.owner
@@ -241,7 +254,7 @@ views.setup = async () => {
     return fail(e);
   }
   const steps = setupSteps(d);
-  const required = steps.filter((s) => s.phase < 5 && s.id !== 'templates');
+  const required = steps.filter((s) => s.phase < 5 && s.id !== 'templates' && s.id !== 'catalog');
   const doneCount = required.filter((s) => d.done[s.id]).length;
   const pct = Math.round((doneCount / required.length) * 100);
   const next = steps.find((s) => !d.done[s.id] && s.phase < 5);
@@ -299,6 +312,7 @@ views.setup = async () => {
       const a = steps.find((s) => s.id === id).actions[Number(i)];
       if (a.settings) return openSettings(a.settings);
       if (a.tab) automationTab = a.tab;
+      if (a.productsTab) productsTab = a.productsTab;
       if (a.go) go(a.go);
       else if (a.tester) botTester();
       else if (a.copy)

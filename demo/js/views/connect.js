@@ -21,7 +21,7 @@ views.connect = async () => {
     ${r.tunnel && r.tunnel.status === 'starting' ? `<div class="note">${ic('refresh', 'sm')}<span>Opening the internet tunnel… refresh this page in a few seconds.</span></div>` : ''}
     ${
       isLocal
-        ? `<div class="note warn">${ic('alert', 'sm')}<span>You're running on your own computer, so Meta can't reach <b>${esc(location.host)}</b> yet. Start the app with the desktop launcher (<code>start-windows.bat</code> / <code>start-mac.command</code>), or run <code>node server.js --tunnel</code>, to get a public https address automatically. Or put it in the cloud.</span></div>`
+        ? `<div class="note warn">${ic('alert', 'sm')}<span>You're running on your own computer, so Meta can't reach <b>${esc(location.host)}</b> yet. Start it with the one-click launcher (<b>Setup.command</b> on Mac, <b>Setup-Windows.bat</b> on Windows) — it opens a public https address automatically and shows it here. Or host it in the cloud (Render) for an address that never changes.</span></div>`
         : !r.webhook_url.startsWith('https://')
           ? `<div class="note warn">${ic('alert', 'sm')}<span>Meta needs an <b>https://</b> address. Turn on SSL for this domain.</span></div>`
           : ''
