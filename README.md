@@ -29,6 +29,19 @@ A self-contained WhatsApp CRM and auto-reply bot for any business, built **only*
 
 4. Open **Setup** in the menu and follow the steps. It walks you through Meta Business Suite, the Meta app, connecting your number, the webhook, products, answers and testing, and ticks each step off as you finish it.
 
+### On your own computer: start, update, and where your data lives
+
+| File                                          | What it does                                                                                                                                                                                                                                                                                                         |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Setup.command` (Mac) · `Setup-Windows.bat`   | Starts the CRM on any Mac or Windows PC and opens it in your default browser (Chrome, Safari, Edge, Firefox…). Gets the newest Node.js LTS by itself if needed. If the CRM is already running, it just opens it.                                                                                                     |
+| `Update.command` (Mac) · `Update-Windows.bat` | Downloads the latest version from GitHub, stops the CRM safely (data saved first), moves the **old program files to the Trash / Recycle Bin**, puts the new ones in place, updates Node.js to the newest LTS, refreshes the tunnel helper, and starts the CRM again. If anything fails, the old version is put back. |
+
+**Your data** (logins, chats, contacts, products, voice notes, settings) is saved automatically in a folder in your home folder — **`~/iBill-WhatsApp-CRM-Data`** on Mac and Linux, **`%USERPROFILE%\iBill-WhatsApp-CRM-Data`** on Windows — never inside the app folder, so updating, moving or deleting the app never touches it. (Older versions kept it in `./data`; the first start moves it over.)
+
+**Private repository:** the first update asks once for a read-only GitHub access key (GitHub → Settings → Developer settings → _Fine-grained tokens_ → only this repository → _Contents: Read-only_). It is saved in the app folder as `.github-token`, readable only by you, and never uploaded. To update from a different repository (e.g. a copy you give to customers), put `owner/repo` or `owner/repo@branch` in a file named `update-source.txt` next to the updater.
+
+The app has **no third-party npm packages** — nothing else needs updating. On Render the cloud copy updates itself every time new code is pushed to GitHub.
+
 **Cloud (Render):**
 
 | Plan                                   | Blueprint file     | Cost             | Your data                                |

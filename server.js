@@ -206,6 +206,18 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ---- the dashboard (static files) ----
+    // Local updater only: save everything and stop (from this computer, with the secret in the data folder)
+    if (p === '/__local/shutdown' && req.method === 'POST') {
+      const local = /^(127\.|::1$|::ffff:127\.)/.test(req.socket.remoteAddress || '');
+      if (!local || !LOCAL_KEY || req.headers['x-local-key'] !== LOCAL_KEY) {
+        res.writeHead(403);
+        return res.end();
+      }
+      store.flushAll();
+      res.writeHead(200);
+      res.end('bye');
+      return setTimeout(() => process.exit(0), 200);
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405);
       return res.end();
@@ -247,6 +259,15 @@ if (owner) {
     require('./src/backup')
       .restoreFromUrl(getWs(owner.id), process.env.RESTORE_URL)
       .then((ok) => ok && applyEnv(initWs(owner.id)));
+}
+
+// Secret for the local updater's safe shutdown, kept in the data folder (readable only by you)
+let LOCAL_KEY = '';
+try {
+  LOCAL_KEY = require('crypto').randomBytes(24).toString('hex');
+  fs.writeFileSync(path.join(store.DATA_DIR, '.local-key'), LOCAL_KEY, { mode: 0o600 });
+} catch {
+  LOCAL_KEY = '';
 }
 
 server.listen(PORT, HOST, () => {

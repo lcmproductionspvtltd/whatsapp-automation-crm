@@ -1,3 +1,8 @@
 data/
 node_modules/
 .DS_Store
+.runtime/
+.github-token
+.version
+.old-version-*/
+_old-version-*/
