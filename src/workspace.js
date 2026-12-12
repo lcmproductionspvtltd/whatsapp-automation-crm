@@ -151,6 +151,10 @@ class Workspace {
   get apiRefs() {
     return this.apiIndex.refs;
   } // reference -> { id, at }
+  // Connected apps (Google Sheets, Slack, Discord, Teams, Telegram, webhooks)
+  get apps() {
+    return this._('apps', []);
+  }
   get apiMsgs() {
     return this.apiIndex.msgs;
   } // message id -> contact id

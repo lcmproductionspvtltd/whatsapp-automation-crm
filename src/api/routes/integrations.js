@@ -5,6 +5,7 @@ const { nowIso } = require('../../util');
 const { fail, baseUrl } = require('../http');
 const restApi = require('../../integrations/rest-api');
 const outbound = require('../../integrations/outbound');
+const apps = require('../../integrations/apps');
 
 const EVENTS = ['message.received', 'message.status'];
 const keyView = (k) => ({
@@ -83,5 +84,70 @@ module.exports = {
     } catch (e) {
       fail(`Your server did not accept the test: ${e.message}`);
     }
+  },
+
+  // ---------- Connected apps ----------
+  'GET apps': ({ ws }) => ({
+    apps: ws.apps.map(apps.view),
+    types: Object.fromEntries(Object.entries(apps.TYPES).map(([k, v]) => [k, v.name])),
+    events: apps.EVENTS,
+    default_events: apps.DEFAULT_EVENTS,
+  }),
+  'POST app_save': ({ ws, body }) => {
+    try {
+      return { ok: true, app: apps.view(apps.save(ws, body)) };
+    } catch (e) {
+      fail(e.message);
+    }
+  },
+  'POST app_delete': ({ ws, body }) => {
+    try {
+      apps.remove(ws, body.id);
+    } catch (e) {
+      fail(e.message);
+    }
+    return { ok: true };
+  },
+  'POST app_test': async ({ ws, body }) => {
+    const app = ws.apps.find((a) => a.id === String(body.id)) || fail('Save the app first.');
+    try {
+      await apps.test(app);
+      return { ok: true };
+    } catch (e) {
+      fail(`${app.name} did not accept the test: ${e.message}`);
+    }
+  },
+  'POST sheet_import': async ({ ws, body }) => {
+    try {
+      return { ok: true, ...(await apps.sheetImport(ws, body)) };
+    } catch (e) {
+      fail(e.message);
+    }
+  },
+  // Telegram: list the chats that recently wrote to the bot, so nobody has to dig out a chat ID
+  'POST telegram_chats': async ({ ws, body }) => {
+    let token = String(body.token || '').trim();
+    if (token.startsWith('••••')) token = (ws.apps.find((a) => a.id === String(body.id)) || {}).token || '';
+    if (!/^\d+:[\w-]{30,}$/.test(token)) fail('Paste the bot token from @BotFather first.');
+    let d;
+    try {
+      d = await fetch(`https://api.telegram.org/bot${token}/getUpdates?limit=50`, {
+        signal: AbortSignal.timeout(10000),
+      }).then((r) => r.json());
+    } catch (e) {
+      fail('Could not reach Telegram: ' + e.message);
+    }
+    if (!d.ok) fail(d.description || 'Telegram refused the token.');
+    const chats = new Map();
+    for (const u of d.result || []) {
+      const c = (u.message || u.channel_post || u.my_chat_member || {}).chat;
+      if (c)
+        chats.set(String(c.id), {
+          id: String(c.id),
+          name: c.title || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.username || '',
+          type: c.type,
+        });
+    }
+    return { chats: [...chats.values()] };
   },
 };

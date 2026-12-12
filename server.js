@@ -5,6 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const zlib = require('zlib');
 
 const store = require('./src/store');
 const api = require('./src/api');
@@ -45,7 +46,19 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-function sendFile(req, res, file, { cache = 'no-cache', download = false } = {}) {
+// The app's own text files are compressed once and kept in memory: ~70% fewer bytes to every
+// phone, and no compression work per request.
+const gzCache = new Map(); // file -> { etag, buf }
+const COMPRESS = /^(text\/|application\/(javascript|json|manifest\+json)|image\/svg)/;
+function gzipped(file, etag) {
+  const hit = gzCache.get(file);
+  if (hit && hit.etag === etag) return hit.buf;
+  const buf = zlib.gzipSync(fs.readFileSync(file), { level: 9 });
+  gzCache.set(file, { etag, buf });
+  return buf;
+}
+
+function sendFile(req, res, file, { cache = 'no-cache', download = false, compress = false } = {}) {
   let st;
   try {
     st = fs.statSync(file);
@@ -72,6 +85,21 @@ function sendFile(req, res, file, { cache = 'no-cache', download = false } = {})
     'X-Content-Type-Options': 'nosniff',
   };
   if (download) headers['Content-Disposition'] = `attachment; filename="${path.basename(file)}"`;
+  if (
+    compress &&
+    st.size > 1024 &&
+    !req.headers.range &&
+    COMPRESS.test(type) &&
+    /\bgzip\b/.test(req.headers['accept-encoding'] || '')
+  ) {
+    const buf = gzipped(file, etag);
+    headers['Content-Encoding'] = 'gzip';
+    headers['Content-Length'] = buf.length;
+    headers.Vary = 'Accept-Encoding';
+    delete headers['Accept-Ranges'];
+    res.writeHead(200, headers);
+    return res.end(req.method === 'HEAD' ? undefined : buf);
+  }
   let start = 0,
     end = st.size - 1,
     status = 200;
@@ -187,7 +215,11 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(403);
       return res.end();
     }
-    return sendFile(req, res, fs.existsSync(file) ? file : path.join(PUBLIC_DIR, 'index.html'));
+    const isIcon = p.startsWith('/icons/');
+    return sendFile(req, res, fs.existsSync(file) ? file : path.join(PUBLIC_DIR, 'index.html'), {
+      compress: true,
+      cache: isIcon ? 'public, max-age=604800' : 'no-cache',
+    });
   } catch (e) {
     const status = e.status || 500;
     if (status >= 500) console.error(e);

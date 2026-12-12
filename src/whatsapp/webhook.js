@@ -196,11 +196,20 @@ async function onMessage(ws, m, profile) {
       created_at: msg.created_at,
     },
   });
+  if (created)
+    outbound.emit(ws, 'contact.created', {
+      contact: { id: c.id, phone: c.wa_id, name: c.name || c.profile_name || '' },
+      message: { type: d.type, text: d.text || d.body || '' },
+    });
   if (d.type === 'reaction') return; // never auto-reply to reactions
   if (d.type === 'order') {
     // cart sent from the WhatsApp catalog: show what was ordered, mark as hot lead, confirm to the customer
     msg.body = orderSummary(ws, d.order);
     ws.saveChat(c.id);
+    outbound.emit(ws, 'order.received', {
+      contact: { id: c.id, phone: c.wa_id, name: c.name || c.profile_name || '' },
+      order: { summary: msg.body, items: (d.order && d.order.product_items) || [] },
+    });
     await bot.order(ws, c.id, d.order);
     return;
   }

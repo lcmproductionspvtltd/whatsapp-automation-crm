@@ -31,7 +31,7 @@ function writeNow(name) {
   const file = fileOf(name);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(cache.get(name), null, 1));
+  fs.writeFileSync(tmp, JSON.stringify(cache.get(name)));
   fs.renameSync(tmp, file);
 }
 
@@ -39,7 +39,7 @@ function save(name) {
   if (timers.has(name)) return;
   timers.set(
     name,
-    setTimeout(() => writeNow(name), 150),
+    setTimeout(() => writeNow(name), 400),
   );
 }
 

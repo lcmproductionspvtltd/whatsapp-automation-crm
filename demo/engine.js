@@ -1644,6 +1644,7 @@ defs["engine"] = function (module, exports, require) {
 // Automation engine: decides what to reply to each incoming WhatsApp message,
 // and sends it the way a person would (typing indicator, natural pauses, varied wording).
 'use strict';
+const outbound = require('../integrations/outbound');
 const messenger = require('../whatsapp/messenger');
 const wa = require('../whatsapp/cloud-api');
 const nlu = require('./nlu');
@@ -1774,9 +1775,18 @@ function offer(ws, c, p) {
 const offered = (c) =>
   c.offer_product && c.offer_at && Date.now() - Date.parse(c.offer_at) < 3600e3 ? c.offer_product : null;
 
-function needsYou(ws, c) {
+function needsYou(ws, c, reason = 'The bot could not answer') {
+  flagged(ws, c, reason);
   c.needs_reply = true;
   if (!c.sim) ws.save('contacts');
+}
+// Tell connected apps (Slack, Telegram…) once when a chat starts needing a person
+function flagged(ws, c, reason) {
+  if (c.sim || c.needs_reply) return;
+  outbound.emit(ws, 'chat.needs_reply', {
+    contact: { id: c.id, phone: c.wa_id, name: c.name || c.profile_name || '' },
+    reason,
+  });
 }
 
 function caption(p) {
@@ -1861,7 +1871,8 @@ async function sendMenu(ws, c, page = 1, intro) {
   });
 }
 
-async function handoff(ws, c, text) {
+async function handoff(ws, c, text, reason = 'Asked for a person') {
+  flagged(ws, c, reason);
   c.bot_paused = true;
   c.needs_reply = true;
   if (!c.sim) ws.save('contacts');
@@ -1885,7 +1896,12 @@ async function order(ws, c, id) {
   c.stage = 'hot lead';
   c.offer_product = null;
   if (p) addTag(ws, c, 'wants: ' + p.name);
-  await handoff(ws, c, fill(ws, L(c).ordered, c, { product: p ? p.name : '' }));
+  await handoff(
+    ws,
+    c,
+    fill(ws, L(c).ordered, c, { product: p ? p.name : '' }),
+    `Wants to order ${p ? p.name : ''}`.trim(),
+  );
 }
 
 /** Send a saved answer (text and/or voice note). */
@@ -2302,7 +2318,7 @@ function order(ws, contactId, cart) {
       ws.save('contacts');
       return;
     }
-    await handoff(ws, c, fill(ws, L(c).cart_received, c, { product: names.join(', ') }));
+    await handoff(ws, c, fill(ws, L(c).cart_received, c, { product: names.join(', ') }), 'New cart order');
   });
 }
 

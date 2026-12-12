@@ -1900,8 +1900,7 @@ tbody tr:hover td {
 .modal {
   position: fixed;
   inset: 0;
-  background: rgba(8, 15, 20, 0.5);
-  backdrop-filter: blur(3px);
+  background: rgba(8, 15, 20, 0.55);
   display: grid;
   place-items: center;
   z-index: 50;
@@ -2617,8 +2616,7 @@ details.card[open] > summary {
   gap: 12px;
   margin: 18px -4px 0;
   padding: 12px 14px;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(10px);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 14px;
   box-shadow: var(--shadow);
@@ -4168,4 +4166,193 @@ ol.flow {
   color: var(--text-2);
   font-size: 13.5px;
   line-height: 1.5;
+}
+
+/* ---------- Integrations: connected apps ---------- */
+.section-title {
+  margin: 4px 0 10px;
+  font-size: 15px;
+}
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0 16px;
+}
+.grid-2 > * {
+  min-width: 0;
+}
+.app-ico {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--app);
+  color: #fff;
+  vertical-align: middle;
+}
+.app-ico.lg {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.sheet-head h2 .app-ico {
+  margin-right: 8px;
+}
+.app-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.app-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+.app-tile:hover {
+  border-color: var(--brand);
+}
+.app-tile .app-add {
+  margin-top: auto;
+  padding-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--brand-700);
+  font-weight: 600;
+  font-size: 13px;
+}
+:where(:root[data-theme='dark']) .app-tile .app-add {
+  color: var(--brand);
+}
+.app-list {
+  display: flex;
+  flex-direction: column;
+}
+.app-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.app-row:first-child {
+  border-top: 0;
+}
+.app-row .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.app-row .grow > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.steps-list {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  line-height: 1.6;
+}
+.steps-list li + li {
+  margin-top: 4px;
+}
+.ev-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0 16px;
+  margin-top: 6px;
+}
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  gap: 3px;
+  background: var(--surface-3);
+  border-radius: 10px;
+}
+.seg label {
+  position: relative;
+  cursor: pointer;
+}
+.seg input {
+  position: absolute;
+  inset: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.seg span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--muted);
+}
+.seg input:checked + span {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+.seg input:focus-visible + span {
+  outline: 2px solid var(--brand);
+}
+@media (max-width: 640px) {
+  .app-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .app-tile {
+    padding: 12px;
+  }
+  .app-tile .muted {
+    display: none;
+  }
+  .app-row {
+    flex-wrap: wrap;
+  }
+  .app-row .grow {
+    flex: 1 1 calc(100% - 50px);
+  }
+}
+
+/* ---------- Light on CPU / GPU ----------
+   No blur filters; off-screen list items skip layout and paint; animations stop for
+   people who ask for less motion (and on battery-saver devices that set it). */
+.conv,
+.pcard,
+.contact-row,
+.key-row,
+.app-row,
+.a-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

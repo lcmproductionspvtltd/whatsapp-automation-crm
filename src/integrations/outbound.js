@@ -3,6 +3,7 @@
 // X-WACRM-Signature: sha256=<HMAC-SHA256 of the raw body with the webhook secret>.
 'use strict';
 const crypto = require('crypto');
+const apps = require('./apps');
 
 const sign = (secret, body) =>
   'sha256=' +
@@ -28,6 +29,7 @@ async function post(url, body, secret) {
 
 /** Fire and forget: one retry after 5 s. Never slows down or breaks message handling. */
 function emit(ws, event, data) {
+  apps.emit(ws, event, data);
   const url = ws.get('api_webhook_url');
   if (!url || !ws.list('api_webhook_events').includes(event)) return;
   const body = JSON.stringify({ event, created_at: new Date().toISOString(), data });

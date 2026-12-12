@@ -131,7 +131,7 @@ window.addEventListener('hashchange', () => {
 });
 
 let pollTimer = null;
-// Polling: every 3 s while you use the app, every 15 s when idle, paused when the tab is hidden.
+// Polling: fast only while you use the inbox, slower elsewhere and when idle, paused when the tab is hidden.
 // The server answers "no change" when nothing happened, so this costs almost nothing.
 let lastActivity = Date.now();
 ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach((ev) =>
@@ -161,8 +161,12 @@ function startPolling() {
   stopPolling();
   const tick = async () => {
     await pollOnce();
-    const idle = Date.now() - lastActivity > 120000;
-    pollTimer = setTimeout(tick, idle ? 15000 : 3000);
+    const quiet = Date.now() - lastActivity;
+    // inbox open & in use: 3 s · other pages (only the "needs you" badge): 10 s
+    // window in the background: 8 s · idle 2 min: 15 s · idle 10 min: 30 s
+    const wait =
+      quiet > 600000 ? 30000 : quiet > 120000 ? 15000 : current !== 'inbox' ? 10000 : document.hasFocus() ? 3000 : 8000;
+    pollTimer = setTimeout(tick, wait);
   };
   pollTimer = setTimeout(tick, 3000);
 }

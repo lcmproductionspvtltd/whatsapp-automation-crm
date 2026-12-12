@@ -1,7 +1,9 @@
-/* Integrations: let other software (HRM, ERP, shop, CRM…) send WhatsApp messages through this CRM. */
+/* Integrations: connected apps (Google Sheets, Slack, Discord, Teams, Telegram, Zapier/Make/n8n)
+   and the REST API for any other software. */
 'use strict';
 
-let integrationsTab = recall('integrations', 'keys');
+let integrationsTab = recall('integrations', 'apps');
+if (integrationsTab === 'examples') integrationsTab = 'apps';
 
 views.integrations = async () => {
   $('#view').innerHTML = page('', loading());
@@ -32,14 +34,14 @@ views.integrations = async () => {
   $('#view').innerHTML = page(
     pageHead(
       'Integrations',
-      'Connect your other software — HRM, payroll, ERP, billing, school or clinic systems — to send WhatsApp messages through this CRM.',
+      'Send your WhatsApp events to Google Sheets, Slack, Discord, Teams, Telegram or Zapier / Make / n8n — and let any other software send messages through this CRM.',
     ),
     `${tabBar(
       [
+        ['apps', 'plug', 'Connected apps'],
         ['keys', 'key', 'API keys'],
         ['send', 'send', 'Send messages'],
         ['events', 'refresh', 'Events to your system'],
-        ['examples', 'braces', 'HRM examples'],
       ],
       integrationsTab,
     )}
@@ -58,7 +60,7 @@ views.integrations = async () => {
                 .join('')
             : `<div class="empty-mini">${ic('key', 'lg')}<p>No keys yet. Create one for each system that should send messages.</p></div>`
         }</div>
-        <form class="row" id="keyForm" style="margin-top:14px;gap:8px"><input name="name" placeholder="Name, e.g. HRM, Payroll, Website" maxlength="60" class="grow"><button class="btn primary">${ic('plus', 'sm')} Create key</button></form>
+        <form class="row" id="keyForm" style="margin-top:14px;gap:8px"><input name="name" placeholder="Name, e.g. Website, Billing, Booking system" maxlength="60" class="grow"><button class="btn primary">${ic('plus', 'sm')} Create key</button></form>
         ${hint('The key is shown once — copy it into the other software. Keep it secret like a password; anyone with it can send messages from your number.')}
       </div>
       <div class="card"><div class="card-head"><div class="ico">${ic('code')}</div><div class="grow"><h3>Your API address</h3><p class="muted small">Give this and a key to the developer of the other software.</p></div></div>
@@ -78,7 +80,7 @@ views.integrations = async () => {
         ${hint('If the window is closed you get error 409 window_closed — send a template instead.')}
       </div>
       <div class="card"><div class="card-head"><div class="ico">${ic('file')}</div><div class="grow"><h3>File from a link</h3><p class="muted small">Payslip PDF, circular, photo — the CRM downloads and sends it.</p></div></div>
-        ${code(curl('POST', '/messages', { to: '919876543210', media_url: 'https://hr.example.com/payslips/E101-nov.pdf', filename: 'Payslip-November.pdf', caption: 'Your payslip for November' }), 'bash')}
+        ${code(curl('POST', '/messages', { to: '919876543210', media_url: 'https://your-system.example.com/payslips/E101-nov.pdf', filename: 'Payslip-November.pdf', caption: 'Your payslip for November' }), 'bash')}
         ${hint('Outside 24 hours: use a template with a document header and add "header_document_url" and "header_filename" inside "template".')}
       </div>
       <div class="card"><div class="card-head"><div class="ico">${ic('check')}</div><div class="grow"><h3>Response &amp; status</h3><p class="muted small">Every message gets an id — check its delivery any time.</p></div></div>
@@ -105,7 +107,7 @@ views.integrations = async () => {
 
     <div data-panel="events"><div class="grid-cards">
       <form class="card" id="hookForm"><div class="card-head"><div class="ico">${ic('refresh')}</div><div class="grow"><h3>Send events to your system</h3><p class="muted small">We POST to your URL when someone replies or a message is delivered / read.</p></div></div>
-        <label class="field"><span>Webhook URL</span><input name="url" value="${esc(d.webhook.url)}" placeholder="https://hr.example.com/whatsapp/events">${hint('Must be reachable from the internet. Leave empty to switch events off.')}</label>
+        <label class="field"><span>Webhook URL</span><input name="url" value="${esc(d.webhook.url)}" placeholder="https://your-system.example.com/whatsapp/events">${hint('Must be reachable from the internet. Leave empty to switch events off.')}</label>
         <div class="field"><span>Events</span>
           <label class="switch" style="margin-top:6px"><input type="checkbox" name="ev" value="message.received" ${d.webhook.events.includes('message.received') ? 'checked' : ''}><span>message.received<small>Someone sent you a WhatsApp message (e.g. staff reply “Noted”).</small></span></label>
           <label class="switch"><input type="checkbox" name="ev" value="message.status" ${d.webhook.events.includes('message.status') ? 'checked' : ''}><span>message.status<small>A message was delivered, read or failed — with your reference.</small></span></label></div>
@@ -119,98 +121,12 @@ views.integrations = async () => {
       </div>
     </div></div>
 
-    <div data-panel="examples">
-      <div class="note" style="margin-top:0">${ic('info', 'sm')}<span>Create these templates once in <b>WhatsApp Manager → Message templates</b> (category <b>Utility</b>), wait for approval, then your HRM calls the API whenever the event happens.</span></div>
-      <div class="grid-cards" style="margin-top:16px">
-      ${[
-        [
-          'clock',
-          'Late / missing punch',
-          'attendance_alert',
-          'Hi {{1}}, your attendance on {{2}} shows check-in at {{3}}. Reply if this is wrong.',
-          ['Arun', '12 Dec', '09:42 AM'],
-          'att-2026-12-12-E101',
-        ],
-        [
-          'key',
-          'Salary credited',
-          'payroll_ready',
-          'Hi {{1}}, your salary for {{2}} of {{3}} has been credited. Payslip is in the HR portal.',
-          ['Divya', 'November', '₹42,500'],
-          'pay-2026-11-E102',
-        ],
-        [
-          'check',
-          'Leave approved',
-          'leave_status',
-          'Hi {{1}}, your leave from {{2}} to {{3}} is {{4}}.',
-          ['Ravi', '15 Dec', '17 Dec', 'approved ✅'],
-          'leave-8812',
-        ],
-        [
-          'users',
-          'Shift / roster change',
-          'shift_update',
-          'Hi {{1}}, your shift on {{2}} is now {{3}}. Contact {{4}} for questions.',
-          ['Meena', 'Monday', '2 PM – 10 PM', 'HR'],
-          'shift-2026-12-15-E104',
-        ],
-      ]
-        .map(
-          ([
-            icon,
-            title,
-            name,
-            body,
-            params,
-            ref,
-          ]) => `<div class="card"><div class="card-head"><div class="ico">${ic(icon)}</div><div class="grow"><h3>${title}</h3><p class="muted small">Template <code>${name}</code></p></div></div>
-          <div class="tpl-preview">${esc(body)}</div>
-          ${code(curl('POST', '/messages', { to: '919876543210', template: { name, language: 'en', params }, reference: ref }), 'bash')}</div>`,
-        )
-        .join('')}
-      <div class="card"><div class="card-head"><div class="ico">${ic('file')}</div><div class="grow"><h3>Payslip PDF to everyone</h3><p class="muted small">Template with a <b>document header</b>, sent in bulk</p></div></div>
-        ${code(
-          curl('POST', '/messages/bulk', {
-            messages: [
-              {
-                to: '919876543210',
-                template: {
-                  name: 'payslip',
-                  language: 'en',
-                  params: ['Arun', 'November'],
-                  header_document_url: 'https://hr.example.com/payslips/E101-nov.pdf',
-                  header_filename: 'Payslip-Nov.pdf',
-                },
-                reference: 'slip-nov-E101',
-              },
-              {
-                to: '919812345678',
-                template: {
-                  name: 'payslip',
-                  language: 'en',
-                  params: ['Divya', 'November'],
-                  header_document_url: 'https://hr.example.com/payslips/E102-nov.pdf',
-                  header_filename: 'Payslip-Nov.pdf',
-                },
-                reference: 'slip-nov-E102',
-              },
-            ],
-          }),
-          'bash',
-        )}
-        ${hint('The answer lists each message with ok / error, so your HRM can retry only the failed ones.')}
-      </div>
-      <div class="card"><div class="card-head"><div class="ico">${ic('braces')}</div><div class="grow"><h3>From code (Node.js / PHP)</h3><p class="muted small">Any language that can make an HTTPS request works.</p></div></div>
-        ${code(`// Node.js 18+\nawait fetch('${base}/messages', {\n  method: 'POST',\n  headers: { Authorization: 'Bearer ${KEY}', 'Content-Type': 'application/json' },\n  body: JSON.stringify({ to: '919876543210', template: { name: 'attendance_alert', params: ['Arun', '12 Dec', '09:42 AM'] } }),\n});`, 'js')}
-        ${code(`// PHP\n$ch = curl_init('${base}/messages');\ncurl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true,\n  CURLOPT_HTTPHEADER => ['Authorization: Bearer ${KEY}', 'Content-Type: application/json'],\n  CURLOPT_POSTFIELDS => json_encode(['to' => '919876543210', 'template' => ['name' => 'payroll_ready', 'params' => ['Divya', 'November', '₹42,500']]])]);\n$result = json_decode(curl_exec($ch), true);`, 'php')}
-      </div>
-      </div>
-    </div>`,
+    <div data-panel="apps" id="appsPanel">${loading()}</div>`,
   );
 
   const root = $('#view');
   bindTabs(root, (id) => remember('integrations', (integrationsTab = id)))(integrationsTab);
+  drawApps();
   $$('.code-copy', root).forEach(
     (b) =>
       (b.onclick = () => {
