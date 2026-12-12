@@ -4622,3 +4622,203 @@ ol.flow {
     border-radius: 22px;
   }
 }
+
+/* ---------- Language picker sheet ---------- */
+.lang-sheet-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 70; /* above dialogs, so a product editor underneath stays open */
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(8, 15, 20, 0);
+  transition: background 0.16s;
+}
+.lang-sheet-wrap.open {
+  background: rgba(8, 15, 20, 0.5);
+}
+.lang-sheet-wrap.closing {
+  background: rgba(8, 15, 20, 0);
+}
+.lang-sheet {
+  width: 100%;
+  max-width: 440px;
+  max-height: min(640px, 86dvh);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow-lg);
+  transform: translateY(10px) scale(0.98);
+  opacity: 0;
+  transition:
+    transform 0.16s ease-out,
+    opacity 0.16s;
+}
+.lang-sheet-wrap.open .lang-sheet {
+  transform: none;
+  opacity: 1;
+}
+.lang-sheet-wrap.closing .lang-sheet {
+  transform: translateY(10px);
+  opacity: 0;
+}
+.lang-sheet-grip {
+  display: none;
+}
+.lang-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 18px 10px 20px;
+}
+.lang-sheet-head h3 {
+  font-size: 18px;
+}
+.lang-sheet-head p {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.lang-sheet-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 10px 12px;
+}
+.lang-opt {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 11px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lang-opt + .lang-opt {
+  margin-top: 2px;
+}
+.lang-opt:hover,
+.lang-opt:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+.lang-opt:active {
+  background: var(--brand-50);
+}
+.lang-opt-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--brand-50);
+  color: var(--brand-700);
+  font-size: 19px;
+  font-weight: 700;
+}
+.lang-opt-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.lang-opt-text b {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.lang-opt-text em {
+  font-style: normal;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--muted);
+}
+.lang-opt-text small {
+  color: var(--muted);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lang-opt-text small[dir='rtl'] {
+  text-align: left;
+}
+.lang-opt-add {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  color: var(--brand-700);
+}
+.lang-opt:hover .lang-opt-add {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+:where(:root[data-theme='dark']) .lang-opt-badge,
+:where(:root[data-theme='dark']) .lang-opt:active {
+  background: rgba(0, 168, 132, 0.16);
+  color: #5ef0c6;
+}
+:where(:root[data-theme='dark']) .lang-opt-add {
+  color: #5ef0c6;
+}
+@media (prefers-color-scheme: dark) {
+  :where(:root:not([data-theme='light'])) .lang-opt-badge,
+  :where(:root:not([data-theme='light'])) .lang-opt:active {
+    background: rgba(0, 168, 132, 0.16);
+    color: #5ef0c6;
+  }
+  :where(:root:not([data-theme='light'])) .lang-opt-add {
+    color: #5ef0c6;
+  }
+}
+.add-lang-btn {
+  margin-top: 12px;
+}
+@media (max-width: 640px) {
+  .lang-sheet-wrap {
+    place-items: end stretch;
+    padding: 0;
+  }
+  .lang-sheet {
+    max-width: none;
+    max-height: 82dvh;
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transform: translateY(40px);
+  }
+  .lang-sheet-wrap.closing .lang-sheet {
+    transform: translateY(40px);
+  }
+  .lang-sheet-grip {
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 10px auto 0;
+    border-radius: 4px;
+    background: var(--line-2);
+  }
+  .lang-sheet-head {
+    padding-top: 10px;
+  }
+  .add-lang-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

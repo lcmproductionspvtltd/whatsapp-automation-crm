@@ -66,17 +66,7 @@ views.options = async () => {
         return `<span class="lang-chip"><b>${l.native}</b><small>${l.desc}</small><button type="button" data-unlang="${c}" title="Remove ${l.name}" ${langs.length < 2 ? 'disabled' : ''}>${ic('x', 'xs')}</button></span>`;
       })
       .join('')}</div>
-    <div class="row wrap" style="gap:10px;margin-top:12px">
-      <select id="addLang" style="width:auto;min-width:240px" ${langs.length === LANGS.length ? 'disabled' : ''}>
-        <option value="">${langs.length === LANGS.length ? 'All languages added' : '＋ Add a language…'}</option>
-        ${LANGS.filter((l) => !langs.includes(l.code))
-          .map(
-            (l) =>
-              `<option value="${l.code}">${l.native}${l.native !== l.name ? ` — ${l.name}` : ''} · e.g. “${l.sample}”</option>`,
-          )
-          .join('')}
-      </select>
-    </div>`;
+    <button type="button" class="btn add-lang-btn" id="addLang" ${langs.length === LANGS.length ? 'disabled' : ''}>${ic('plus', 'sm')} ${langs.length === LANGS.length ? 'All languages added' : 'Add a language'}</button>`;
   const modeCard = (v, title, sub) =>
     `<label class="radio-card"><input type="radio" name="reply_mode" value="${v}" ${(s.reply_language === 'auto' ? 'auto' : 'fixed') === v ? 'checked' : ''}><span><b>${title}</b><small>${sub}</small></span></label>`;
 
@@ -343,9 +333,15 @@ views.options = async () => {
     markDirty();
   };
   const bindLangPicker = () => {
-    $('#addLang').onchange = (e) => {
-      if (!e.target.value) return;
-      langs = LANGS.map((l) => l.code).filter((c) => langs.includes(c) || c === e.target.value);
+    $('#addLang').onclick = async () => {
+      const code = await pickLanguage(
+        LANGS.filter((l) => !langs.includes(l.code)),
+        {
+          sub: 'Press Save settings to start replying in it.',
+        },
+      );
+      if (!code) return;
+      langs = LANGS.map((l) => l.code).filter((c) => langs.includes(c) || c === code);
       syncLangs();
     };
     $$('[data-unlang]', form).forEach(

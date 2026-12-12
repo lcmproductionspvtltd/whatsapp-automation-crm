@@ -63,11 +63,11 @@ function langSelect(shown, filled = () => false, current) {
   return `<select class="lf-select" aria-label="Language">${shown
     .map(
       (l) =>
-        `<option value="${l.code}" ${l.code === current ? 'selected' : ''}>${l.native}${l.native !== l.name ? ` · ${l.name}` : ''}${filled(l.code) ? '  ✓' : ''}</option>`,
+        `<option value="${l.code}" ${l.code === current ? 'selected' : ''}>${filled(l.code) ? '✓ ' : ''}${l.native}${l.native !== l.name ? ` (${l.name})` : ''}</option>`,
     )
     .join(
       '',
-    )}${LANGS.some((l) => !enabledLangs().includes(l.code)) ? '<option disabled>──────────</option><option value="__add">＋ Add a language…</option>' : ''}</select>`;
+    )}${LANGS.some((l) => !enabledLangs().includes(l.code)) ? '<option disabled>──────────</option><option value="__add">＋ Add a language</option>' : ''}</select>`;
 }
 
 /**
@@ -110,30 +110,80 @@ async function addLanguage(code) {
   toast(`${LANG[code].native} added — the bot now also replies in ${LANG[code].name}`);
   document.dispatchEvent(new CustomEvent('langs-changed', { detail: meInfo.languages }));
 }
-function addLanguagePicker(sel, onCancel) {
-  const others = LANGS.filter((l) => !enabledLangs().includes(l.code));
-  const pick = document.createElement('select');
-  pick.className = 'lf-select add';
-  pick.innerHTML = `<option value="">Choose a language to add…</option>${others
-    .map(
-      (l) =>
-        `<option value="${l.code}">${l.native}${l.native !== l.name ? ` · ${l.name}` : ''} — e.g. ${l.sample}</option>`,
-    )
-    .join('')}<option value="__cancel">Cancel</option>`;
-  sel.replaceWith(pick);
-  pick.focus();
-  pick.onchange = async () => {
-    if (pick.value === '__cancel' || !pick.value) {
-      pick.replaceWith(sel);
-      return onCancel && onCancel();
-    }
-    try {
-      await addLanguage(pick.value);
-    } catch (e) {
-      fail(e);
-      pick.replaceWith(sel);
-    }
-  };
+/**
+ * A clean language chooser: a bottom sheet on phones, a small centred panel on computers. Each row shows
+ * the language in its own script, its English name and a sample question (each on its own line, so
+ * right-to-left scripts such as Arabic stay readable). Opens above any dialog without closing it.
+ * Resolves with the chosen code, or null if cancelled.
+ */
+const LANG_BADGE = {
+  en: 'En',
+  ml: 'മ',
+  mg: 'Mg',
+  hi: 'हि',
+  ar: 'ع',
+  ta: 'த',
+  te: 'తె',
+  kn: 'ಕ',
+  bn: 'বা',
+  gu: 'ગુ',
+  pa: 'ਪੰ',
+};
+function pickLanguage(
+  available,
+  { title = 'Add a language', sub = 'The bot will also understand and reply in it.' } = {},
+) {
+  return new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'lang-sheet-wrap';
+    wrap.innerHTML = `<div class="lang-sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <div class="lang-sheet-grip"></div>
+        <div class="lang-sheet-head"><div><h3>${esc(title)}</h3><p>${esc(sub)}</p></div>
+          <button type="button" class="icon-btn" data-x aria-label="Close">${ic('x')}</button></div>
+        <div class="lang-sheet-list">${
+          available.length
+            ? available
+                .map(
+                  (l) => `<button type="button" class="lang-opt" data-code="${l.code}">
+                <span class="lang-opt-badge" lang="${l.code === 'mg' ? 'en' : l.code}">${esc(LANG_BADGE[l.code] || l.name.slice(0, 2))}</span>
+                <span class="lang-opt-text"><b><bdi lang="${l.code === 'mg' ? 'en' : l.code}">${esc(l.native)}</bdi>${l.native !== l.name ? `<em>${esc(l.name)}</em>` : ''}</b>
+                  <small dir="${l.rtl ? 'rtl' : 'ltr'}" lang="${l.code === 'mg' ? 'en' : l.code}">${esc(l.sample)}</small></span>
+                <span class="lang-opt-add">${ic('plus', 'sm')}</span></button>`,
+                )
+                .join('')
+            : `<p class="muted" style="padding:16px 4px">All languages are already added.</p>`
+        }</div></div>`;
+    const done = (v) => {
+      wrap.classList.add('closing');
+      document.removeEventListener('keydown', onKey, true);
+      setTimeout(() => wrap.remove(), 160);
+      resolve(v);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        done(null);
+      }
+    };
+    wrap.addEventListener('mousedown', (e) => e.target === wrap && done(null));
+    $('[data-x]', wrap).onclick = () => done(null);
+    $$('.lang-opt', wrap).forEach((b) => (b.onclick = () => done(b.dataset.code)));
+    document.addEventListener('keydown', onKey, true);
+    document.body.append(wrap);
+    requestAnimationFrame(() => wrap.classList.add('open'));
+    setTimeout(() => $('.lang-opt', wrap)?.focus({ preventScroll: true }), 60);
+  });
+}
+
+/** "＋ Add a language…" from any message box: choose it in the sheet, then turn it on for the business. */
+async function addLanguagePicker() {
+  const code = await pickLanguage(LANGS.filter((l) => !enabledLangs().includes(l.code)));
+  if (!code) return;
+  try {
+    await addLanguage(code);
+  } catch (e) {
+    fail(e);
+  }
 }
 
 /** Wire every .lang-field inside root: the dropdown shows that language's box. */
@@ -145,7 +195,7 @@ function bindLangFields(root) {
     sel.onchange = () => {
       if (sel.value === '__add') {
         sel.value = current;
-        return addLanguagePicker(sel);
+        return addLanguagePicker();
       }
       current = sel.value;
       $$('.lf-box', f).forEach((b) => b.classList.toggle('hidden', b.dataset.lc !== current));
@@ -156,7 +206,7 @@ function bindLangFields(root) {
       (b) =>
         (b.oninput = () => {
           const o = $(`option[value="${b.dataset.lc}"]`, sel);
-          if (o) o.textContent = o.textContent.replace(/\s+✓$/, '') + (b.value.trim() ? '  ✓' : '');
+          if (o) o.textContent = (b.value.trim() ? '✓ ' : '') + o.textContent.replace(/^✓ /, '');
         }),
     );
   });
