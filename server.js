@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// WhatsApp Automation CRM — zero dependencies. Run:  node server.js
+// iBill WhatsApp CRM — zero dependencies. Run:  node server.js
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -18,6 +18,7 @@ const { getWs, initWs, applyEnv } = require('./src/workspace');
 const { mimeOf } = require('./src/util');
 
 const PORT = Number(process.env.PORT || 3000);
+const TRUST_PROXY = Boolean(process.env.RENDER || process.env.TRUST_PROXY);
 const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_BODY = 110 * 1024 * 1024;
@@ -155,7 +156,10 @@ const server = http.createServer(async (req, res) => {
     // ---- JSON API (dashboard) ----
     if (p.startsWith('/api/')) {
       const action = p.slice(5);
-      const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      // Behind a hosting proxy (Render…) the real address is the one the proxy added last; locally the header
+      // is ignored, so nobody can dodge the login lock by sending a made-up X-Forwarded-For.
+      const xff = String(req.headers['x-forwarded-for'] || '');
+      const ip = (TRUST_PROXY && xff ? xff.split(',').pop().trim() : '') || req.socket.remoteAddress || '';
       const secure = (req.headers['x-forwarded-proto'] || '').startsWith('https') || Boolean(req.socket.encrypted);
       let raw = null,
         body = {};
@@ -206,6 +210,11 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(405);
       return res.end();
     }
+    // Password managers (iCloud Keychain, Google, 1Password…) jump straight to the change-password page
+    if (p === '/.well-known/change-password') {
+      res.writeHead(302, { Location: '/#options' });
+      return res.end();
+    }
     if (p === '/health') {
       res.writeHead(200);
       return res.end('ok');
@@ -245,7 +254,7 @@ server.listen(PORT, HOST, () => {
     .flat()
     .filter((i) => i && i.family === 'IPv4' && !i.internal)
     .map((i) => i.address);
-  console.log('\n  ✅ WhatsApp CRM is running');
+  console.log('\n  ✅ iBill WhatsApp CRM is running');
   console.log(`     On this computer:   http://localhost:${PORT}`);
   for (const ip of lan) console.log(`     On your phone (same Wi-Fi): http://${ip}:${PORT}`);
   console.log(`     Data folder:        ${store.DATA_DIR}\n`);

@@ -29,7 +29,7 @@ function renderShell() {
   $('#root').innerHTML = `
     <div class="app" id="app">
       <nav class="nav">
-        <div class="logo" title="WhatsApp CRM"><img src="icons/logo.png" alt="WhatsApp CRM"></div>
+        <div class="logo" title="iBill WhatsApp CRM"><img src="icons/logo.png" alt="iBill WhatsApp CRM"></div>
         ${NAV.filter((n) => canOpen(n[0]))
           .map(
             ([v, i, t, main]) =>
@@ -38,6 +38,7 @@ function renderShell() {
           .join('')}
         <a class="nav-item mob" id="moreBtn">${ic('more')}<span>More</span><b class="dot hidden" data-dot="connect"></b></a>
         <div class="spacer"></div>
+        <a class="nav-item desk biz-nav" id="bizNav"></a>
         <a class="nav-item desk" data-theme-btn title="Theme">${ic(themeIcon())}<span>${themeLabel()}</span></a>
         <a class="nav-item desk hidden" data-install title="Install app">${ic('download')}<span>Install</span></a>
         <a class="nav-item desk" id="logoutBtn" title="Log out">${ic('logout')}<span>Logout</span></a>
@@ -46,6 +47,7 @@ function renderShell() {
     </div>`;
   $$('.nav-item[data-view]').forEach((a) => (a.onclick = () => go(a.dataset.view)));
   $('#logoutBtn').onclick = logout;
+  drawBizAvatar();
   $$('.nav [data-theme-btn]').forEach((b) => (b.onclick = cycleTheme));
   $('.nav [data-install]').onclick = installApp;
   refreshInstallButtons();
@@ -88,6 +90,7 @@ function setDots(human) {
 }
 async function logout() {
   await api('logout', { body: {} }).catch(() => {});
+  navigator.credentials?.preventSilentAccess?.().catch(() => {});
   me = null;
   chat.id = null;
   setAppBadge(0);
@@ -100,7 +103,7 @@ async function boot(startView) {
   if (!meInfo.account) return showAuth(false);
   me = meInfo.account;
   if (me.must_change_password) return showChangePassword();
-  document.title = (meInfo.business_name || 'WhatsApp') + ' · CRM';
+  document.title = (meInfo.business_name ? meInfo.business_name + ' · ' : '') + 'iBill WhatsApp CRM';
   renderShell();
   go(startView || location.hash.slice(1) || (meInfo.connected ? 'inbox' : 'setup'));
   startPolling();
@@ -212,4 +215,15 @@ function cycleTheme() {
   });
   $$('[data-theme-name]').forEach((x) => (x.textContent = themeLabel()));
   toast(`Theme: ${themeLabel()}${next === 'auto' ? ' — follows your device' : ''}`);
+}
+
+// Your WhatsApp business photo and name in the menu (photo fetched from Meta)
+function drawBizAvatar() {
+  const el = $('#bizNav');
+  if (!el) return;
+  const b = meInfo.business || {};
+  const name = b.name || meInfo.business_name || '';
+  el.title = name + (b.phone ? ' · ' + b.phone : '');
+  el.innerHTML = `${avatarHtml(name, b.photo, 'sm')}<span>${esc(name.split(' ')[0] || 'Business')}</span>`;
+  el.onclick = () => (canOpen('connect') ? go('connect') : go('options'));
 }

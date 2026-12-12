@@ -24,7 +24,7 @@ module.exports = {
     try {
       b = JSON.parse((raw || '').toString('utf8'));
     } catch {
-      fail('This is not a WhatsApp CRM backup file.');
+      fail('This is not an iBill WhatsApp CRM backup file.');
     }
     const files = backup.unpack(ws, b);
     return { ok: true, files, created_at: b.created_at || null };

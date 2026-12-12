@@ -64,6 +64,8 @@ const MANAGER_DENY = new Set([
   'POST sheet_import',
   'POST telegram_chats',
   'POST ai_test',
+  'POST ai_models',
+  'POST platform_ai_test',
   'GET backup',
   'POST restore',
   'POST contact_delete',

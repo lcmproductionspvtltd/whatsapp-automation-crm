@@ -11,6 +11,7 @@ module.exports = {
     allow_signup: auth.config().allow_signup,
     connected: ws ? ws.connected() : false,
     business_name: ws ? ws.get('business_name') : '',
+    business: ws ? require('../../whatsapp/profile').summary(ws) : null,
     languages: ws ? languages.enabled(ws) : ['en'],
     // public parts of the owner's Meta app, so the Connect page can show Meta's one-click signup
     meta:

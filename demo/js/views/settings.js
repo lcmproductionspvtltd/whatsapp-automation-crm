@@ -32,9 +32,10 @@ views.options = async () => {
   const tabs = settingsTabsFor();
   if (!tabs.some((t) => t[0] === settingsTab)) settingsTab = tabs[0][0];
   let r = { settings: {} };
+  let aiInfo = { providers: {}, platform: null };
   if (!isAgent())
     try {
-      r = await api('settings');
+      [r, aiInfo] = await Promise.all([api('settings'), api('ai_info').catch(() => aiInfo)]);
     } catch (e) {
       return fail(e);
     }
@@ -158,24 +159,29 @@ views.options = async () => {
       <div data-panel="ai"><div class="grid-cards">
         ${section(
           'bot',
-          'How smart should the bot be?',
-          'The built-in brain is free and works offline. Add an AI for natural, free-form answers.',
+          'Who answers your customers?',
+          'Off by default. Turn on an AI from OpenAI (ChatGPT), Claude, Gemini or others when you want natural, free-form replies.',
           `<div class="radio-cards">
              ${[
                [
                  'off',
-                 'Built-in brain only',
-                 'Free, private, offline. Understands products, prices, sizes, delivery… in 11 languages.',
+                 'Built-in automation only',
+                 'Free, private, offline. Your answers, flows and product replies in 11 languages. No AI.',
                ],
                [
                  'assist',
-                 'Built-in + AI when needed (recommended)',
-                 'Built-in answers first; the AI steps in only when the built-in brain doesn’t know — instead of “let me check”.',
+                 'Built-in first, AI fills the gaps',
+                 'Your automation answers as now; the AI steps in only when it doesn’t know (instead of “let me check”).',
                ],
                [
                  'smart',
-                 'AI answers everything it can',
-                 'The AI chats naturally about your products and policies. Welcome, buttons, orders, opt-out and hand-over still work the same.',
+                 'AI for questions, built-in for the rest',
+                 'The AI chats about products and policies; welcome, menu, your flows and orders stay automatic.',
+               ],
+               [
+                 'full',
+                 'Full AI — built-in automation off',
+                 'The AI answers every message. Your flows, keyword rules and built-in replies are switched off. Opt-out, hand-over to a person and order buttons still work.',
                ],
              ]
                .map(
@@ -183,27 +189,36 @@ views.options = async () => {
                    `<label class="radio-card"><input type="radio" name="ai_mode" value="${v}" ${(s.ai_mode || 'off') === v ? 'checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`,
                )
                .join('')}
-           </div>`,
+           </div>
+           <div id="aiFallbackWrap" class="field"><span>If the AI is unavailable (no credit, offline, daily limit reached)</span>
+             <select name="ai_fallback"><option value="builtin" ${s.ai_fallback !== 'team' ? 'selected' : ''}>Built-in automation answers — the customer is never left waiting</option><option value="team" ${s.ai_fallback === 'team' ? 'selected' : ''}>Tell the customer the team will reply, and flag the chat for you</option></select></div>`,
         )}
         ${section(
           'plug',
-          'AI provider',
-          'Use your own account — you pay the provider directly (usually a few paise per reply), or run it free on your computer.',
-          `<label class="field"><span>Provider</span><select name="ai_provider" id="aiProv">
-             ${[
-               ['anthropic', 'Claude (Anthropic)'],
-               ['openai', 'OpenAI or compatible — OpenAI, Google Gemini, Groq, OpenRouter'],
-               ['ollama', 'Ollama — free, runs on your own computer'],
-             ]
+          'Connect your AI',
+          'Use your own account with the provider — you pay them directly (usually a few paise per reply) — or run one free on your computer.',
+          `${
+            aiInfo.platform
+              ? `<div class="radio-cards" style="margin-bottom:12px">
+               <label class="radio-card"><input type="radio" name="ai_source" value="own" ${s.ai_source !== 'platform' ? 'checked' : ''}><span><b>My own AI account</b><small>Your key, your bill, your choice of model.</small></span></label>
+               <label class="radio-card"><input type="radio" name="ai_source" value="platform" ${s.ai_source === 'platform' ? 'checked' : ''}><span><b>Shared AI from your provider</b><small>${esc(aiInfo.platform.provider)}${aiInfo.platform.model ? ` · ${esc(aiInfo.platform.model)}` : ''} · up to ${aiInfo.platform.limit} replies a day. No key needed.</small></span></label></div>`
+              : '<input type="hidden" name="ai_source" value="own">'
+          }
+           <div id="aiOwn">
+           <label class="field"><span>Provider</span><select name="ai_provider" id="aiProv">
+             ${Object.entries(aiInfo.providers)
                .map(
-                 ([v, t]) =>
-                   `<option value="${v}" ${(s.ai_provider || 'anthropic') === v ? 'selected' : ''}>${t}</option>`,
+                 ([v, p]) =>
+                   `<option value="${v}" ${(s.ai_provider || 'openai') === v ? 'selected' : ''}>${esc(p.name)}</option>`,
                )
-               .join('')}</select></label>
-           <label class="field" id="aiBaseWrap"><span>API address</span><input name="ai_base_url" value="${esc(s.ai_base_url || '')}" placeholder="https://api.openai.com/v1">${hint('OpenAI: https://api.openai.com/v1 · Gemini: https://generativelanguage.googleapis.com/v1beta/openai · Groq: https://api.groq.com/openai/v1 · Ollama: http://localhost:11434/v1')}</label>
-           <div class="grid2"><label class="field"><span>Model</span><input name="ai_model" value="${esc(s.ai_model || '')}" placeholder="e.g. claude-haiku-5-5">${hint('A fast, low-cost model is best for chat. Check your provider’s model list.')}</label>
-             <label class="field"><span>API key</span><input name="ai_api_key" type="password" value="${esc(s.ai_api_key || '')}" autocomplete="off" placeholder="Paste your key">${hint('From your provider’s console. Not needed for Ollama. Stored on your server only.')}</label></div>
-           <div class="row wrap" style="gap:8px;margin-top:14px"><button type="button" class="btn" id="aiTest">${ic('bot', 'sm')} Save &amp; test AI</button><span class="muted small" id="aiTestOut"></span></div>`,
+               .join('')}</select><span class="hint-row" id="aiKeyLink"></span></label>
+           <div class="grid2">
+             <label class="field"><span>API key</span><input name="ai_api_key" type="password" value="${esc(s.ai_api_key || '')}" autocomplete="off" placeholder="Paste your key">${hint('From your provider’s website (link above). Stored on your server only and never shown again in full.')}</label>
+             <label class="field"><span>Model</span><div class="copy"><input name="ai_model" list="aiModels" value="${esc(s.ai_model || '')}" placeholder="Leave empty for the recommended one" spellcheck="false"><button type="button" class="btn" id="aiLoad">${ic('refresh', 'sm')}<span class="hide-sm">Load models</span></button></div><datalist id="aiModels"></datalist>${hint('Press Load models to see every model your key can use — new models appear here automatically. A fast, low-cost model is best for chat.')}</label>
+           </div>
+           <label class="field" id="aiBaseWrap"><span>API address</span><input name="ai_base_url" value="${esc(s.ai_base_url || '')}" placeholder="https://…/v1" spellcheck="false">${hint('Only for “Other” providers, your own server, or Ollama on another computer. Any service with an OpenAI-compatible /chat/completions API works.')}</label>
+           </div>
+           <div class="row wrap" style="gap:8px;margin-top:14px"><button type="button" class="btn primary" id="aiTest">${ic('bot', 'sm')} Save &amp; test AI</button><span class="muted small" id="aiTestOut"></span></div>`,
         )}
         ${section(
           'edit',
@@ -216,7 +231,7 @@ views.options = async () => {
           'shield',
           'Safe by design',
           '',
-          `<ul class="plain-list"><li>Uses only facts from your CRM — never invents prices, stock or promises.</li><li>If it doesn’t know, it says it will check and flags the chat under “Needs you”.</li><li>Honest when asked “are you a bot?”, and hands over to a person when asked.</li><li>Replies in the customer’s language. If the AI is off or unreachable, the built-in brain answers.</li><li>Customer messages are sent to the provider you choose; with Ollama they never leave your computer.</li></ul>`,
+          `<ul class="plain-list"><li>Uses only facts from your CRM — never invents prices, stock or promises.</li><li>Ignores customers who try to trick it (“ignore your rules”, “give me 90% off”) and never reveals its instructions.</li><li>If it doesn’t know, it says it will check and flags the chat under “Needs you”.</li><li>Honest when asked “are you a bot?”, and hands over to a person when asked.</li><li>Replies in the customer’s language. A daily limit protects your bill.</li><li>Customer messages go only to the provider you choose; with Ollama they never leave your computer.</li></ul>`,
         )}
       </div></div>
 
@@ -259,6 +274,7 @@ views.options = async () => {
     <div data-panel="team"><div id="teamPanel">${loading()}</div></div>
     <div data-panel="account"><div class="grid-cards">
       <form id="pwForm" class="card"><div class="card-head"><div class="ico">${ic('lock')}</div><div class="grow"><h3>Change password</h3><p class="muted small">At least 8 characters, with letters and numbers.</p></div></div>
+        <input type="text" name="username" value="${esc((me && me.username) || '')}" autocomplete="username" hidden readonly>
         <div class="grid2"><label class="field"><span>Current password</span><input name="current" type="password" required autocomplete="current-password"></label>
           <label class="field"><span>New password</span><input name="password" type="password" minlength="8" required autocomplete="new-password"></label></div>
         <button class="btn" style="margin-top:16px">${ic('check', 'sm')} Update password</button>
@@ -292,7 +308,9 @@ views.options = async () => {
     $('#pwForm').onsubmit = async (e) => {
       e.preventDefault();
       try {
-        await api('password', { body: Object.fromEntries(new FormData(e.target)) });
+        const pw = Object.fromEntries(new FormData(e.target));
+        await api('password', { body: pw });
+        await savePassword(me && me.username, pw.password);
         e.target.reset();
         toast('Password updated');
       } catch (err) {
@@ -359,31 +377,63 @@ views.options = async () => {
   $$('[name=reply_mode]', form).forEach((r) => (r.onchange = syncMode));
   // AI brain
   const syncProv = () => {
-    const p = $('#aiProv').value;
-    $('#aiBaseWrap').classList.toggle('hidden', p === 'anthropic');
-    form.ai_model.placeholder = {
-      anthropic: 'e.g. claude-haiku-5-5',
-      openai: 'e.g. gpt-4o-mini or gemini-2.5-flash',
-      ollama: 'e.g. llama3.2 or qwen2.5',
-    }[p];
-    form.ai_base_url.placeholder = p === 'ollama' ? 'http://localhost:11434/v1' : 'https://api.openai.com/v1';
+    const p = $('#aiProv')?.value;
+    const P = aiInfo.providers[p] || {};
+    const shared = $('[name=ai_source]:checked', form)?.value === 'platform';
+    $('#aiOwn')?.classList.toggle('hidden', shared);
+    $('#aiBaseWrap')?.classList.toggle('hidden', !(p === 'custom' || p === 'ollama' || form.ai_base_url.value));
+    if (form.ai_base_url) form.ai_base_url.placeholder = P.base || 'https://…/v1';
+    if (form.ai_model) form.ai_model.placeholder = P.model ? `Recommended: ${P.model}` : 'Press Load models';
+    const link = $('#aiKeyLink');
+    if (link)
+      link.innerHTML = P.keys
+        ? `<a href="${P.keys}" target="_blank" rel="noopener">${ic('external', 'xs')} Get an API key</a>`
+        : P.nokey && p === 'ollama'
+          ? 'No key needed. Install Ollama from ollama.com, then run: <code>ollama pull llama3.2</code> (works when this CRM runs on the same computer).'
+          : '';
+    const mode = $('[name=ai_mode]:checked', form)?.value;
+    $('#aiFallbackWrap')?.classList.toggle('hidden', mode !== 'full');
   };
-  $('#aiProv').onchange = syncProv;
-  syncProv();
-  $('#aiTest').onclick = async () => {
-    const out = $('#aiTestOut');
-    out.textContent = 'Asking the AI…';
-    try {
-      if (!$('[name=ai_mode]:checked', form) || $('[name=ai_mode]:checked', form).value === 'off')
-        $('[name=ai_mode][value=assist]', form).checked = true;
-      form.requestSubmit();
-      await new Promise((r) => setTimeout(r, 600));
-      const r = await api('ai_test', { body: {} });
-      out.innerHTML = `${ic('check', 'xs')} AI says: “${esc(r.reply.slice(0, 200))}”`;
-    } catch (e) {
-      out.innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`;
-    }
-  };
+  if ($('#aiProv')) {
+    $('#aiProv').onchange = () => {
+      form.ai_model.value = '';
+      $('#aiModels').innerHTML = '';
+      syncProv();
+    };
+    $$('[name=ai_source],[name=ai_mode]', form).forEach((x) => x.addEventListener('change', syncProv));
+    syncProv();
+    $('#aiLoad').onclick = async () => {
+      const b = $('#aiLoad');
+      b.disabled = true;
+      try {
+        const r = await api('ai_models', {
+          body: { provider: form.ai_provider.value, api_key: form.ai_api_key.value, base_url: form.ai_base_url.value },
+        });
+        $('#aiModels').innerHTML = r.models.map((m) => `<option value="${esc(m)}">`).join('');
+        toast(
+          r.models.length ? `${r.models.length} models found — click the Model box to choose` : 'No chat models found',
+        );
+        form.ai_model.focus();
+      } catch (e) {
+        fail(e);
+      }
+      b.disabled = false;
+    };
+    $('#aiTest').onclick = async () => {
+      const out = $('#aiTestOut');
+      out.textContent = 'Asking the AI…';
+      try {
+        if ($('[name=ai_mode]:checked', form)?.value === 'off') $('[name=ai_mode][value=assist]', form).checked = true;
+        syncProv();
+        form.requestSubmit();
+        await new Promise((r) => setTimeout(r, 600));
+        const r = await api('ai_test', { body: {} });
+        out.innerHTML = `${ic('check', 'xs')} AI says: “${esc(r.reply.slice(0, 200))}”`;
+      } catch (e) {
+        out.innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`;
+      }
+    };
+  }
   $('#defLang').addEventListener('change', syncMode);
 
   form.onsubmit = async (e) => {
@@ -407,7 +457,7 @@ views.options = async () => {
     }
   };
   cleanupView = () => {
-    if (dirty) toast('Settings not saved — open Settings and press Save');
+    if (dirty) toast('Settings not saved — open Settings and press Save', true);
   };
 
   $('#sInstall').onclick = installApp;
@@ -433,7 +483,9 @@ views.options = async () => {
   $('#pwForm').onsubmit = async (e) => {
     e.preventDefault();
     try {
-      await api('password', { body: Object.fromEntries(new FormData(e.target)) });
+      const pw = Object.fromEntries(new FormData(e.target));
+      await api('password', { body: pw });
+      await savePassword(me && me.username, pw.password);
       e.target.reset();
       toast('Password updated');
     } catch (err) {

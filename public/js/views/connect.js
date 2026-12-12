@@ -56,6 +56,7 @@ views.connect = async () => {
         <div class="conn-ok"><div class="big">${ic('check', 'lg')}</div><div class="grow"><b style="font-size:17px">${esc(s.display_phone || 'Connected')}</b><div class="muted small" id="connInfo"><span class="spin" style="width:12px;height:12px"></span> Checking status…</div></div>
           <button class="btn sm danger" id="discBtn">${ic('x', 'sm')}<span class="hide-sm">Disconnect</span></button></div>
       </div>
+      <div class="card" id="bizProfile">${loading()}</div>
       ${
         s.coexistence === '1'
           ? `<div class="card"><div class="card-head"><div class="ico">${ic('phone')}</div><div><h3>Shared with your WhatsApp Business app</h3><p class="muted small">Coexistence is on</p></div></div>
@@ -112,6 +113,7 @@ views.connect = async () => {
     true,
   );
 
+  if ($('#bizProfile')) drawBizProfile();
   const showTab = bindTabs($('#view'));
   if ($('.tabs [data-tab=status]')) showTab('status');
   else if ($('.tabs [data-tab=m1]')) showTab('m1');
@@ -193,3 +195,33 @@ views.connect = async () => {
       });
   }
 };
+
+// The business profile customers see in WhatsApp — photo and details fetched from Meta
+async function drawBizProfile(refresh = false) {
+  const box = $('#bizProfile');
+  if (!box) return;
+  let p;
+  try {
+    p = refresh ? await api('wa_profile_refresh', { body: {} }) : await api('wa_profile');
+    if (!refresh && !p.at) p = await api('wa_profile_refresh', { body: {} }).catch(() => p);
+  } catch (e) {
+    box.innerHTML = `<p class="err">${esc(e.message)}</p>`;
+    return;
+  }
+  const name = meInfo.business_name || p.name || '';
+  const row = (icon, v) => (v ? `<div class="biz-line">${ic(icon, 'sm')}<span>${v}</span></div>` : '');
+  box.innerHTML = `<div class="biz-card">
+      ${avatarHtml(name, p.photo ? '/media/' + p.photo : null, 'xl')}
+      <div class="grow"><h3>${esc(name)}</h3><span class="muted small">${esc(meInfo.business?.phone || '')}${p.vertical ? ` · ${esc(p.vertical.replace(/_/g, ' ').toLowerCase())}` : ''}</span>
+        ${p.about ? `<p class="biz-about">${esc(p.about)}</p>` : ''}</div>
+      <button type="button" class="btn sm" id="bizRefresh">${ic('refresh', 'sm')}<span class="hide-sm">Refresh</span></button></div>
+    ${row('info', esc(p.description))}${row('pin', esc(p.address))}${row('chat', esc(p.email))}${(p.websites || []).map((w) => row('external', `<a href="${esc(w)}" target="_blank" rel="noopener">${esc(w)}</a>`)).join('')}
+    ${hint('This is your WhatsApp business profile, fetched from Meta. To change the photo or details use WhatsApp Manager → Phone numbers → Profile, or the WhatsApp Business app — then press Refresh.')}`;
+  $('#bizRefresh').onclick = async () => {
+    $('#bizRefresh').disabled = true;
+    await drawBizProfile(true);
+    meInfo = await api('me').catch(() => meInfo);
+    drawBizAvatar();
+    toast('Profile updated from WhatsApp');
+  };
+}

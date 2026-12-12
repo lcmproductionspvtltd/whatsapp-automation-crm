@@ -48,6 +48,11 @@ const initials = (c) => {
 };
 const avatar = (c, cls = '') =>
   `<div class="avatar ${cls}" style="--h:${hue(c.wa_id || c.username || '')}">${initials(c)}</div>`;
+/** A round photo when there is one (your WhatsApp business photo), otherwise coloured initials. */
+const avatarHtml = (name, photo, cls = '') =>
+  photo
+    ? `<div class="avatar has-img ${cls}"><img src="${esc(photo)}" alt="" loading="lazy" decoding="async"></div>`
+    : avatar({ name, wa_id: name }, cls);
 const stagePill = (s) =>
   `<span class="pill ${{ 'hot lead': 'red', interested: 'amber', lost: 'gray', new: 'blue' }[s] || ''}">${s === 'hot lead' ? ic('flame') : ''}${esc(s || 'new')}</span>`;
 

@@ -68,7 +68,7 @@ async function mediaId(ws, file) {
 async function downloadMedia(ws, id, mime) {
   const meta = await graph(ws, 'GET', id);
   const res = await fetch(meta.url, {
-    headers: { Authorization: `Bearer ${ws.get('access_token')}`, 'User-Agent': 'WhatsAppCRM/1.0' },
+    headers: { Authorization: `Bearer ${ws.get('access_token')}`, 'User-Agent': 'iBill-WhatsApp-CRM/1.0' },
   });
   if (!res.ok) throw new Error(`Media download failed (${res.status})`);
   const name = `in_${crypto.randomBytes(10).toString('hex')}${extForMime(meta.mime_type || mime)}`;
@@ -192,7 +192,10 @@ const setCommerceSettings = (ws, { cart, visible }) =>
 
 // Download a catalog product photo so it can also be used in normal messages
 async function downloadUrl(ws, url) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'User-Agent': 'WhatsAppCRM/1.0' } });
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(30000),
+    headers: { 'User-Agent': 'iBill-WhatsApp-CRM/1.0' },
+  });
   if (!res.ok) throw new Error(`Image download failed (${res.status})`);
   const type = (res.headers.get('content-type') || 'image/jpeg').split(';')[0];
   if (!/^image\/(jpeg|png)$/.test(type)) throw new Error('Catalog image is not JPG or PNG');
@@ -203,7 +206,18 @@ async function downloadUrl(ws, url) {
   return name;
 }
 
+// The business profile shown to customers in WhatsApp (photo, about, description…)
+async function businessProfile(ws) {
+  const d = await graph(
+    ws,
+    'GET',
+    `${ws.get('phone_number_id')}/whatsapp_business_profile?fields=about,address,description,email,profile_picture_url,websites,vertical`,
+  );
+  return (d.data && d.data[0]) || {};
+}
+
 module.exports = {
+  businessProfile,
   catalogs,
   catalogProducts,
   commerceSettings,

@@ -1,7 +1,7 @@
 {
   "name": "whatsapp-automation-crm",
   "version": "3.0.0",
-  "description": "Self-contained WhatsApp CRM with auto-replies (product details, photos, recorded voice notes) on the official WhatsApp Cloud API. Zero dependencies, JSON file storage.",
+  "description": "iBill WhatsApp CRM — self-contained WhatsApp CRM with auto-replies (product details, photos, recorded voice notes) on the official WhatsApp Cloud API. Zero dependencies, JSON file storage.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

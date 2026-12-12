@@ -72,8 +72,8 @@ fs.cpSync(path.join(root, 'public', 'icons'), path.join(out, 'icons'), { recursi
 
 let html = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
 html = html.replace(
-  '<title>WhatsApp CRM</title>',
-  `<title>WhatsApp CRM live demo</title>
+  '<title>iBill WhatsApp CRM</title>',
+  `<title>iBill WhatsApp CRM live demo</title>
   <meta name="claude:search" content="Interactive live demo of a WhatsApp CRM dashboard for a Kerala textile shop. Browse a team inbox with sample chats and voice notes, products, automation answers, a setup guide and settings, and chat with the auto-reply bot in English, Malayalam, Manglish or Hinglish. Looks like a modern messaging app with a dark green sidebar.">`,
 );
 // demo backend goes before the app code

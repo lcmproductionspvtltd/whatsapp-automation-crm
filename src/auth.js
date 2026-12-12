@@ -93,18 +93,28 @@ function createAccount({ username, password, name, business }, { byOwner = false
 
 // Simple brute-force protection
 const attempts = new Map();
-function login(username, password, ip) {
-  const key = ip + '|' + cleanUser(username);
+// 10 wrong passwords from one address, or 50 for one username from anywhere, lock it for 15 minutes.
+function counter(key) {
   const a = attempts.get(key) || { n: 0, t: Date.now() };
   if (Date.now() - a.t > 15 * 60e3) {
     a.n = 0;
     a.t = Date.now();
   }
-  if (a.n >= 10) throw new Error('Too many attempts. Try again in 15 minutes.');
-  const acc = accounts().list.find((x) => x.username === cleanUser(username));
+  return a;
+}
+function login(username, password, ip) {
+  const user = cleanUser(username);
+  const key = ip + '|' + user;
+  const a = counter(key);
+  const u = counter('*|' + user);
+  if (a.n >= 10 || u.n >= 50) throw new Error('Too many attempts. Try again in 15 minutes.');
+  const acc = accounts().list.find((x) => x.username === user);
   if (!acc || !verify(password, acc.password)) {
     a.n++;
+    u.n++;
     attempts.set(key, a);
+    attempts.set('*|' + user, u);
+    if (attempts.size > 5000) for (const k of [...attempts.keys()].slice(0, 1000)) attempts.delete(k); // bounded memory
     throw new Error('Wrong username or password');
   }
   attempts.delete(key);

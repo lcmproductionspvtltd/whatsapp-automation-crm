@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "WhatsApp CRM",
-  "short_name": "WA CRM",
+  "name": "iBill WhatsApp CRM",
+  "short_name": "iBill CRM",
   "description": "WhatsApp inbox, product catalogue and auto-replies with voice notes — on the official WhatsApp Cloud API.",
   "lang": "en",
   "dir": "ltr",

@@ -76,7 +76,7 @@ module.exports = {
     const body = JSON.stringify({
       event: 'test',
       created_at: nowIso(),
-      data: { message: 'Hello from WhatsApp CRM 👋' },
+      data: { message: 'Hello from iBill WhatsApp CRM 👋' },
     });
     try {
       const status = await outbound.post(url, body, ws.get('api_webhook_secret'));

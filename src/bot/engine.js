@@ -457,6 +457,17 @@ async function converse(ws, c, raw, button, first) {
     if (button.startsWith('order:')) return order(ws, c, button.slice(6));
   }
 
+  // AI brain, "full" mode: the AI answers every message; your flows and the built-in brain stay off.
+  // (Opt-out, a person taking over and taps on product / order buttons above still work.)
+  if (aiMode(ws) === 'full') {
+    if (!a.text) return needsYou(ws, c, 'Sent a voice note, photo or file');
+    if (has('agent') || ws.list('handoff_keywords').some((k) => nlu.contains(a.text, a.tokens, k)))
+      return handoff(ws, c);
+    if (await aiAnswer(ws, c, raw, contextProduct(ws, c))) return;
+    if (ws.get('ai_fallback') === 'team') return handoff(ws, c, undefined, 'The AI is unavailable');
+    // otherwise the built-in brain answers below, so the customer is never left waiting
+  }
+
   // 4. Your own flows (lowest priority number first)
   const rules = (ws.rules || [])
     .filter((r) => r.active)

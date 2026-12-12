@@ -65,8 +65,12 @@ const DEFAULTS = {
   api_webhook_events: 'message.received,message.status',
   api_bot_reply: '0', // 1 = the bot also chats with contacts created through the API
   // Optional AI brain (the built-in brain always works offline)
-  ai_mode: 'off', // off | assist = only when the built-in brain doesn't know | smart = AI answers free-form questions
-  ai_provider: 'anthropic', // anthropic | openai (OpenAI-compatible: OpenAI, Gemini, Groq, OpenRouter) | ollama (your own computer)
+  // off | assist = only when the built-in brain doesn't know | smart = AI answers free-form questions
+  // | full = the AI answers every message and the built-in automation stays off
+  ai_mode: 'off',
+  ai_source: 'own', // own = this business's AI account | platform = the owner's shared AI
+  ai_provider: 'openai', // see PROVIDERS in src/bot/ai.js (openai, anthropic, gemini, groq, …, ollama, custom)
+  ai_fallback: 'builtin', // full mode, AI unavailable: builtin = built-in brain answers | team = tell the customer the team will reply
   ai_base_url: '',
   ai_model: '',
   ai_api_key: '',

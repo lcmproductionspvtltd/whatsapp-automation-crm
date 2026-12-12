@@ -53,6 +53,9 @@ module.exports = {
       ws.set('display_phone', info.display_phone_number || '');
       if (info.verified_name && ws.get('business_name') === DEFAULTS.business_name)
         ws.set('business_name', info.verified_name);
+      require('../../whatsapp/profile')
+        .refresh(ws)
+        .catch(() => {});
       return { ok: true, info };
     } catch (e) {
       Object.assign(ws.settingsRaw, prev);
@@ -150,4 +153,20 @@ module.exports = {
   'POST test_connection': async ({ ws }) => ({ ok: true, info: await wa.phoneInfo(ws) }),
 
   'GET templates': async ({ ws }) => ({ templates: await wa.templates(ws) }),
+
+  // WhatsApp business profile: photo, about, description… (fetched from Meta)
+  'GET wa_profile': ({ ws }) => ({
+    connected: ws.connected(),
+    name: ws.get('business_name'),
+    phone: ws.get('display_phone'),
+    ...require('../../whatsapp/profile').get(ws),
+  }),
+  'POST wa_profile_refresh': async ({ ws }) => {
+    if (!ws.connected()) fail('Connect your WhatsApp number first.');
+    try {
+      return { ok: true, ...(await require('../../whatsapp/profile').refresh(ws)) };
+    } catch (e) {
+      fail(e.message);
+    }
+  },
 };

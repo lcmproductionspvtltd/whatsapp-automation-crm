@@ -17,7 +17,7 @@ async function post(url, body, secret) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'User-Agent': 'WhatsAppCRM-Webhook/1.0',
+      'User-Agent': 'iBill-WhatsApp-CRM-Webhook/1.0',
       'X-WACRM-Signature': sign(secret, body),
     },
     body,

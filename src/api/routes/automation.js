@@ -9,6 +9,38 @@ const { fail, cleanAnswers } = require('../http');
 const sims = new Map();
 module.exports = {
   'POST ai_test': async ({ ws }) => ({ ok: true, reply: await require('../../bot/ai').test(ws) }),
+  // Providers for the AI settings page, and whether the owner shares an AI with this business
+  'GET ai_info': () => {
+    const ai = require('../../bot/ai');
+    const P = ai.platformAi();
+    return {
+      providers: Object.fromEntries(
+        Object.entries(ai.PROVIDERS).map(([k, v]) => [
+          k,
+          { name: v.name, base: v.base, model: v.model, keys: v.keys, nokey: Boolean(v.nokey) },
+        ]),
+      ),
+      platform: ai.platformReady()
+        ? { provider: (ai.PROVIDERS[P.provider] || {}).name || P.provider, model: P.model, limit: P.limit }
+        : null,
+    };
+  },
+  // "Load models": ask the provider which models this key can use
+  'POST ai_models': async ({ ws, body }) => {
+    const ai = require('../../bot/ai');
+    const provider = String(body.provider || ws.get('ai_provider'));
+    const P = ai.PROVIDERS[provider] || ai.PROVIDERS.custom;
+    let key = String(body.api_key || '');
+    if (!key || key.startsWith('••••')) key = provider === ws.get('ai_provider') ? ws.get('ai_api_key') : '';
+    const base = (String(body.base_url || '').trim() || P.base).replace(/\/$/, '');
+    if (!base) fail('Enter the API address first.');
+    if (!key && !P.nokey) fail('Paste your API key first.');
+    try {
+      return { models: await ai.models({ kind: provider === 'anthropic' ? 'anthropic' : 'openai', base, key }) };
+    } catch (e) {
+      fail('Could not load models: ' + e.message);
+    }
+  },
   'GET faq': ({ ws }) => ({
     faq: ws.faq,
     intents: Object.fromEntries(

@@ -33,7 +33,7 @@ function pack(ws) {
 
 function unpack(ws, b) {
   if (!b || b.app !== 'whatsapp-crm' || !b.files || typeof b.files !== 'object')
-    throw new Error('This is not a WhatsApp CRM backup file.');
+    throw new Error('This is not an iBill WhatsApp CRM backup file.');
   const entries = Object.entries(b.files)
     .map(([rel, data]) => [path.posix.normalize(rel), data])
     .filter(([rel]) => !rel.startsWith('..') && !path.posix.isAbsolute(rel) && /^[\w./-]+$/.test(rel));

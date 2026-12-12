@@ -1,6 +1,6 @@
 #!/bin/bash
 # ─────────────────────────────────────────────────────────────────────────────
-#  WhatsApp CRM — one-click setup & start for Mac
+#  iBill WhatsApp CRM — one-click setup & start for Mac
 #  Double-click this file. The first time, macOS may ask: right-click > Open.
 #
 #  • Uses Node.js if it is already installed (v18 or newer).
@@ -16,7 +16,7 @@ RUNTIME="$APP_DIR/.runtime"
 
 echo ""
 echo "  ╭──────────────────────────────────────────╮"
-echo "  │        WhatsApp CRM  ·  Setup & Start     │"
+echo "  │    iBill WhatsApp CRM  ·  Setup & Start   │"
 echo "  ╰──────────────────────────────────────────╯"
 echo ""
 

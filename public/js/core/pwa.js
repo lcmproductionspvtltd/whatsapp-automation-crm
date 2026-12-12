@@ -58,7 +58,7 @@ async function installApp() {
           ['check', 'Confirm. The CRM gets its own icon and window.'],
         ];
   modal({
-    title: 'Install WhatsApp CRM',
+    title: 'Install iBill WhatsApp CRM',
     body: `<p class="muted" style="margin:6px 0 14px">Get an app icon on your ${pwa.ios() ? 'home screen' : 'computer'} — opens full screen, no browser bars.</p>
       <ol class="install-steps">${steps.map(([i, t]) => `<li>${ic(i === 'share' ? 'upload' : i, 'sm')}<span>${t}</span></li>`).join('')}</ol>`,
     foot: '<button class="btn primary" data-close>Got it</button>',

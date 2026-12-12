@@ -213,7 +213,7 @@ function webmToOgg(input) {
     codecPrivate && codecPrivate.toString('ascii', 0, 8) === 'OpusHead'
       ? Buffer.from(codecPrivate)
       : opusHead(channels);
-  const vendor = Buffer.from('WhatsApp CRM');
+  const vendor = Buffer.from('iBill WhatsApp CRM');
   const tags = Buffer.alloc(8 + 4 + vendor.length + 4);
   tags.write('OpusTags', 0, 'ascii');
   tags.writeUInt32LE(vendor.length, 8);
@@ -348,8 +348,8 @@ function oggToWebm(input) {
   ]);
   const info = master(0x1549a966, [
     uint(0x2ad7b1, 1000000),
-    str(0x4d80, 'WhatsApp CRM'),
-    str(0x5741, 'WhatsApp CRM'),
+    str(0x4d80, 'iBill WhatsApp CRM'),
+    str(0x5741, 'iBill WhatsApp CRM'),
     float(0x4489, ms),
   ]);
   const tracks = master(0x1654ae6b, [

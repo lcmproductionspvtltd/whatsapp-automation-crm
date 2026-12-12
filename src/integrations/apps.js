@@ -64,7 +64,7 @@ function headline(event, d) {
     case 'message.status':
       return `✉️ Message ${d.message?.id} to +${c?.phone || ''}: ${d.message?.status}${d.message?.error ? ' — ' + d.message.error : ''}`;
     case 'test':
-      return '👋 Test from WhatsApp CRM — this app is connected.';
+      return '👋 Test from iBill WhatsApp CRM — this app is connected.';
     default:
       return event;
   }
@@ -150,7 +150,7 @@ const status = new Map(); // app id -> { ok, at, error } — memory only, no dis
 async function deliver(r) {
   const res = await fetch(r.url, {
     method: 'POST',
-    headers: { 'User-Agent': 'WhatsAppCRM/1.0', ...r.headers },
+    headers: { 'User-Agent': 'iBill-WhatsApp-CRM/1.0', ...r.headers },
     body: r.body,
     redirect: 'follow', // Google Apps Script answers with a redirect
     signal: AbortSignal.timeout(10000),
@@ -202,7 +202,7 @@ function emit(ws, event, data) {
 
 /** "Send test" button: deliver right now and report the result. */
 async function test(app) {
-  const r = request(app, 'test', { message: { text: 'Hello from WhatsApp CRM 👋', type: 'text' } }, nowIso());
+  const r = request(app, 'test', { message: { text: 'Hello from iBill WhatsApp CRM 👋', type: 'text' } }, nowIso());
   try {
     await deliver(r);
     status.set(app.id, { ok: true, at: nowIso() });

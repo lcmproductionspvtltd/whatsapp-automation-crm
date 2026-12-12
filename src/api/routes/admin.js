@@ -18,6 +18,14 @@ module.exports = {
       webhook_url: baseUrl(req) + '/webhook',
       verify_token: platformVerifyToken(),
       origin: baseUrl(req),
+      ai: (({ provider, model, base_url, api_key, share, limit }) => ({
+        provider,
+        model,
+        base_url,
+        api_key: api_key ? '••••' + api_key.slice(-4) : '',
+        share: Boolean(share),
+        limit,
+      }))(require('../../bot/ai').platformAi()),
     };
   },
 
@@ -30,6 +38,63 @@ module.exports = {
     if (body.app_secret && !String(body.app_secret).startsWith('••••')) P.app_secret = String(body.app_secret).trim();
     store.save('config');
     return { ok: true };
+  },
+
+  // Owner: one AI account shared with every business (they choose "Use the shared AI" in Settings → AI)
+  'POST platform_ai_save': ({ acc, body }) => {
+    if (!isOwner(acc)) fail('Only the owner can do this', 403);
+    const ai = require('../../bot/ai');
+    const A = ai.platformAi();
+    if (body.provider !== undefined) {
+      if (!ai.PROVIDERS[body.provider]) fail('Unknown AI provider');
+      A.provider = body.provider;
+    }
+    if (body.model !== undefined) A.model = String(body.model).trim().slice(0, 120);
+    if (body.base_url !== undefined) {
+      const u = String(body.base_url).trim();
+      if (u && !/^https?:\/\/\S+$/i.test(u)) fail('The API address must start with https://');
+      A.base_url = u;
+    }
+    if (body.api_key !== undefined && !String(body.api_key).startsWith('••••')) A.api_key = String(body.api_key).trim();
+    if (body.share !== undefined) A.share = Boolean(body.share) && body.share !== '0';
+    if (body.limit !== undefined) A.limit = Math.max(1, Math.min(100000, Number(body.limit) || 200));
+    store.save('config');
+    return { ok: true };
+  },
+  'POST platform_ai_test': async ({ acc, ws }) => {
+    if (!isOwner(acc)) fail('Only the owner can do this', 403);
+    const ai = require('../../bot/ai');
+    const A = ai.platformAi();
+    const P = ai.PROVIDERS[A.provider] || ai.PROVIDERS.custom;
+    const c = {
+      provider: A.provider,
+      kind: A.provider === 'anthropic' ? 'anthropic' : 'openai',
+      base: (A.base_url || P.base).replace(/\/$/, ''),
+      model: A.model || P.model,
+      key: A.api_key,
+    };
+    if (!c.key && !P.nokey) fail('Add the API key first.');
+    try {
+      return { ok: true, reply: await ai.test(ws, c) };
+    } catch (e) {
+      fail(e.message);
+    }
+  },
+  'POST platform_ai_models': async ({ acc, body }) => {
+    if (!isOwner(acc)) fail('Only the owner can do this', 403);
+    const ai = require('../../bot/ai');
+    const A = ai.platformAi();
+    const provider = String(body.provider || A.provider);
+    const P = ai.PROVIDERS[provider] || ai.PROVIDERS.custom;
+    let key = String(body.api_key || '');
+    if (!key || key.startsWith('••••')) key = provider === A.provider ? A.api_key : '';
+    const base = (String(body.base_url || '').trim() || P.base).replace(/\/$/, '');
+    if (!key && !P.nokey) fail('Paste the API key first.');
+    try {
+      return { models: await ai.models({ kind: provider === 'anthropic' ? 'anthropic' : 'openai', base, key }) };
+    } catch (e) {
+      fail('Could not load models: ' + e.message);
+    }
   },
 
   'GET accounts': ({ acc }) => {

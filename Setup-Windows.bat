@@ -1,14 +1,14 @@
 @echo off
 setlocal
-title WhatsApp CRM - Setup and Start
+title iBill WhatsApp CRM - Setup and Start
 cd /d "%~dp0"
 REM ---------------------------------------------------------------------------
-REM  WhatsApp CRM - one-click setup and start for Windows. Double-click it.
+REM  iBill WhatsApp CRM - one-click setup and start for Windows. Double-click it.
 REM  Uses installed Node.js (v18+) or downloads the official portable LTS
 REM  from nodejs.org into .runtime (no admin rights needed).
 REM ---------------------------------------------------------------------------
 echo.
-echo   WhatsApp CRM  -  Setup and Start
+echo   iBill WhatsApp CRM  -  Setup and Start
 echo.
 
 set "NODE="

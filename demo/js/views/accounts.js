@@ -11,6 +11,7 @@ views.accounts = async () => {
     ),
     `<div class="card" style="margin-bottom:16px;padding:6px 20px 18px"><label class="switch"><input type="checkbox" id="allowSignup"><span>Open sign-up<small>Anyone can create an account from the login page</small></span></label></div>
      <div class="card" id="metaCard" style="margin-bottom:16px">${loading()}</div>
+     <div class="card" id="aiCard" style="margin-bottom:16px">${loading()}</div>
      <div id="alist">${loading()}</div>`,
   );
   api('platform')
@@ -35,6 +36,7 @@ views.accounts = async () => {
             toast('Copied');
           }),
       );
+      drawSharedAi(P.ai);
       $('#pForm2').onsubmit = async (e) => {
         e.preventDefault();
         try {
@@ -128,6 +130,67 @@ function accountModal() {
       views.accounts();
     } catch (err) {
       $('#aErr', s).textContent = err.message;
+    }
+  };
+}
+
+// Owner: one AI account shared with every business on this server
+async function drawSharedAi(A) {
+  const box = $('#aiCard');
+  if (!box) return;
+  const info = await api('ai_info').catch(() => ({ providers: {} }));
+  const P = info.providers;
+  box.innerHTML = `<div class="card-head"><div class="ico">${ic('bot')}</div><div class="grow"><h3>Shared AI for all businesses</h3><p class="muted small">Connect one AI account (OpenAI / ChatGPT, Claude, Gemini…) and let every business use it — they just pick “Shared AI” in Settings → AI brain. Off until you switch it on.</p></div></div>
+    <form id="sharedAi">
+      <label class="switch"><input type="checkbox" name="share" ${A.share ? 'checked' : ''}><span>Share this AI with all businesses<small>Each business still decides if and how the AI answers its customers.</small></span></label>
+      <div class="grid2">
+        <label class="field"><span>Provider</span><select name="provider">${Object.entries(P)
+          .map(([k, v]) => `<option value="${k}" ${A.provider === k ? 'selected' : ''}>${esc(v.name)}</option>`)
+          .join('')}</select></label>
+        <label class="field"><span>API key</span><input name="api_key" type="password" autocomplete="off" value="${esc(A.api_key)}" placeholder="Paste the key"></label>
+        <label class="field"><span>Model</span><div class="copy"><input name="model" list="sharedModels" value="${esc(A.model || '')}" placeholder="Leave empty for the recommended one"><button type="button" class="btn" id="sharedLoad">${ic('refresh', 'sm')}<span class="hide-sm">Load models</span></button></div><datalist id="sharedModels"></datalist></label>
+        <label class="field"><span>Replies per business per day</span><div class="unit-input"><input name="limit" type="number" min="1" value="${esc(A.limit || 200)}"><em>replies</em></div>${hint('Protects your bill: each business can use at most this many AI replies a day.')}</label>
+      </div>
+      <label class="field"><span>API address (only for “Other” or Ollama)</span><input name="base_url" value="${esc(A.base_url || '')}" placeholder="https://…/v1"></label>
+      <div class="row wrap" style="gap:8px;margin-top:10px"><button class="btn primary">${ic('check', 'sm')} Save</button><button type="button" class="btn" id="sharedTest">${ic('bot', 'sm')} Test</button><span class="muted small" id="sharedOut"></span></div>
+    </form>`;
+  const f = $('#sharedAi');
+  const body = () => ({
+    provider: f.provider.value,
+    api_key: f.api_key.value,
+    model: f.model.value,
+    base_url: f.base_url.value,
+    limit: f.limit.value,
+    share: f.share.checked,
+  });
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api('platform_ai_save', { body: body() });
+      toast(f.share.checked ? 'Shared AI saved and switched on' : 'Saved (sharing is off)');
+    } catch (err) {
+      fail(err);
+    }
+  };
+  $('#sharedLoad').onclick = async () => {
+    try {
+      const r = await api('platform_ai_models', { body: body() });
+      $('#sharedModels').innerHTML = r.models.map((m) => `<option value="${esc(m)}">`).join('');
+      toast(`${r.models.length} models found`);
+      f.model.focus();
+    } catch (e) {
+      fail(e);
+    }
+  };
+  $('#sharedTest').onclick = async () => {
+    const out = $('#sharedOut');
+    out.textContent = 'Asking the AI…';
+    try {
+      await api('platform_ai_save', { body: body() });
+      const r = await api('platform_ai_test', { body: {} });
+      out.innerHTML = `${ic('check', 'xs')} AI says: “${esc(r.reply.slice(0, 160))}”`;
+    } catch (e) {
+      out.innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`;
     }
   };
 }
