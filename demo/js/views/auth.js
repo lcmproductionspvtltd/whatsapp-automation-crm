@@ -15,7 +15,7 @@ function authLayout(formHtml) {
           <h1>Turn WhatsApp chats into <em>sales</em> — on autopilot.</h1>
           <p class="lead">Answer every product question instantly with photos, prices and your own recorded voice notes. Step in yourself whenever you want.</p>
           <div class="features">
-            <div class="feature"><div class="ico">${ic('bot')}</div><div><b>Smart auto-replies</b><span>English, Malayalam, Manglish, Hindi and Arabic.</span></div></div>
+            <div class="feature"><div class="ico">${ic('bot')}</div><div><b>Smart auto-replies</b><span>11 languages — English, Malayalam, Manglish, Hindi, Arabic, Tamil and more. Optional AI.</span></div></div>
             <div class="feature"><div class="ico">${ic('mic')}</div><div><b>Voice notes</b><span>Record once; the bot sends it to every interested customer.</span></div></div>
             <div class="feature"><div class="ico">${ic('shield')}</div><div><b>Official WhatsApp API</b><span>Built-in limits keep your business number in good standing.</span></div></div>
           </div>
@@ -45,6 +45,7 @@ function showAuth(signup = false) {
   stopPolling();
   $('#root').innerHTML = authLayout(`
     <form class="auth-card" id="authForm" method="post" action="/login" autocomplete="on">
+      <div class="auth-card-head"><img src="icons/logo.png" alt="" class="auth-logo"><span>iBill <b>WhatsApp CRM</b></span></div>
       <h2>${signupMode ? 'Create your account' : 'Welcome back'}</h2>
       <p class="sub">${signupMode ? 'Then connect your WhatsApp number.' : 'Log in to your WhatsApp inbox.'}</p>
       ${
@@ -57,7 +58,7 @@ function showAuth(signup = false) {
       <label class="field"><span>Username</span><div class="input-icon">${ic('user', 'sm')}<input name="username" id="username" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
         ${signupMode ? hint('3–32 letters, numbers, dot, dash or underscore.') : ''}</label>
       ${passwordField('password', 'Password', signupMode ? 'new-password' : 'current-password', signupMode ? 'At least 8 characters, with letters and numbers.' : '')}
-      <button class="btn primary block" id="authBtn" style="margin-top:22px">${signupMode ? 'Create account' : 'Log in'}</button>
+      <button class="btn primary block auth-btn" id="authBtn">${signupMode ? 'Create account' : 'Log in'}${ic('right', 'sm')}</button>
       <p class="err" id="authErr"></p>
       <p class="auth-switch">${
         signupMode
@@ -66,6 +67,7 @@ function showAuth(signup = false) {
             ? 'New here? <button type="button" class="link" id="authToggle">Create an account</button>'
             : ''
       }</p>
+      <div class="auth-trust"><span>${ic('shield', 'sm')}Official WhatsApp Business API</span><i></i><span>${ic('lock', 'sm')}Secure login</span></div>
     </form>`);
   bindEyes($('#authForm'));
   const toggle = $('#authToggle');
@@ -84,7 +86,7 @@ function showAuth(signup = false) {
     } catch (err) {
       $('#authErr').textContent = err.message;
       btn.disabled = false;
-      btn.textContent = signupMode ? 'Create account' : 'Log in';
+      btn.innerHTML = (signupMode ? 'Create account' : 'Log in') + ic('right', 'sm');
     }
   };
   setTimeout(() => {
@@ -127,13 +129,14 @@ function showChangePassword() {
   stopPolling();
   $('#root').innerHTML = authLayout(`
     <form class="auth-card" id="pwForm">
+      <div class="auth-card-head"><img src="icons/logo.png" alt="" class="auth-logo"><span>iBill <b>WhatsApp CRM</b></span></div>
       <h2>Set your own password</h2>
       <p class="sub">You logged in with the default password. Choose a new one to protect your WhatsApp inbox.</p>
       <input type="text" name="username" value="${esc((me && me.username) || '')}" autocomplete="username" hidden readonly>
       ${passwordField('current', 'Current password', 'current-password', 'The password you just used to log in.')}
       ${passwordField('password', 'New password', 'new-password', 'At least 8 characters, with letters and numbers.')}
       ${passwordField('confirm', 'Repeat new password', 'new-password')}
-      <button class="btn primary block" id="pwBtn" style="margin-top:22px">Save and continue</button>
+      <button class="btn primary block auth-btn" id="pwBtn">Save and continue${ic('right', 'sm')}</button>
       <p class="err" id="pwErr"></p>
       <p class="auth-switch"><button type="button" class="link" id="pwLogout">Log out</button></p>
     </form>`);

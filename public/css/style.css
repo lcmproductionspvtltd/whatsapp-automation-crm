@@ -4429,3 +4429,196 @@ ol.flow {
   margin-top: 2px;
   color: var(--muted);
 }
+
+/* ---------- Login: card on a soft brand backdrop ---------- */
+.auth-panel {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(620px 420px at 100% 0%, rgba(0, 168, 132, 0.14), transparent 70%),
+    radial-gradient(520px 380px at 0% 100%, rgba(37, 99, 235, 0.08), transparent 70%), var(--bg);
+}
+.auth-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px);
+  background-size: 20px 20px;
+  mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
+  pointer-events: none;
+}
+.auth-card {
+  position: relative;
+  max-width: 430px;
+  padding: 34px 34px 26px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 24px 60px -20px rgba(15, 23, 42, 0.18);
+}
+.auth-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 26px;
+  font-size: 15px;
+  color: var(--text-2);
+}
+.auth-card-head b {
+  color: var(--text);
+}
+.auth-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  box-shadow: 0 6px 16px -6px rgba(0, 168, 132, 0.6);
+}
+.auth-card h2 {
+  font-size: 27px;
+  letter-spacing: -0.02em;
+}
+.auth-card .sub {
+  margin-bottom: 8px;
+}
+.auth-card .field > span {
+  font-weight: 600;
+}
+.auth-card .input-icon input {
+  height: 50px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    background 0.15s;
+}
+.auth-card .input-icon input:hover {
+  border-color: var(--line-2);
+}
+.auth-card .input-icon input:focus {
+  background: var(--surface);
+  border-color: var(--brand);
+  box-shadow: 0 0 0 4px rgba(0, 168, 132, 0.14);
+  outline: none;
+}
+.auth-card .input-icon:focus-within > .i {
+  color: var(--brand);
+}
+.btn.primary.auth-btn {
+  margin-top: 24px;
+  height: 52px;
+  border-radius: 14px;
+  font-size: 16px;
+  gap: 8px;
+  border: 0;
+  background: linear-gradient(135deg, #00b38c, #00866a);
+  box-shadow: 0 10px 24px -10px rgba(0, 134, 106, 0.75);
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s,
+    filter 0.12s;
+}
+.btn.primary.auth-btn:hover {
+  filter: brightness(1.05);
+  box-shadow: 0 14px 28px -10px rgba(0, 134, 106, 0.85);
+}
+.auth-btn:active {
+  transform: translateY(1px);
+}
+.auth-btn .i {
+  transition: transform 0.15s;
+}
+.auth-btn:hover .i {
+  transform: translateX(3px);
+}
+.auth-card .err:empty {
+  display: none;
+}
+.auth-card .err {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--red-50);
+  color: var(--red);
+  font-size: 13.5px;
+}
+.auth-trust {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.auth-trust > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.auth-trust .i {
+  color: var(--brand);
+}
+.auth-trust i {
+  width: 3px;
+  height: 3px;
+  margin: 0 6px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.auth-switch:empty {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :where(:root:not([data-theme='light'])) .auth-panel::before {
+    background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  }
+  :where(:root:not([data-theme='light'])) .auth-card {
+    box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.6);
+  }
+  :where(:root:not([data-theme='light'])) .auth-card .err {
+    background: rgba(229, 72, 77, 0.12);
+  }
+}
+:where(:root[data-theme='dark']) .auth-panel::before {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+}
+:where(:root[data-theme='dark']) .auth-card {
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.6);
+}
+:where(:root[data-theme='dark']) .auth-card .err {
+  background: rgba(229, 72, 77, 0.12);
+}
+/* the hero already shows the brand on wide screens */
+@media (min-width: 901px) {
+  .auth-card-head {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .auth-trust i {
+    display: none;
+  }
+  .auth-trust {
+    gap: 6px 14px;
+  }
+}
+@media (max-width: 900px) {
+  .auth-hero {
+    display: none;
+  }
+  .auth-panel {
+    min-height: 100dvh;
+    place-items: center;
+    padding: 24px 16px;
+  }
+  .auth-card {
+    padding: 28px 22px 22px;
+    border-radius: 22px;
+  }
+}
