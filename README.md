@@ -11,6 +11,8 @@ A self-contained WhatsApp CRM and auto-reply bot for any business, built **only*
 
 ---
 
+> 📘 **Complete owner's guide:** [GUIDE.md](GUIDE.md) (also as [GUIDE.pdf](GUIDE.pdf)) — running it, hosting, connecting WhatsApp, automation, AI, integrations, team, updating and troubleshooting.
+
 ## Quick start
 
 1. **One-click start** (installs Node.js for you if it is missing — no admin rights needed):
