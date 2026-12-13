@@ -66,30 +66,60 @@ const avatarHtml = (name, photo, cls = '') =>
 const stagePill = (s) =>
   `<span class="pill ${{ 'hot lead': 'red', interested: 'amber', lost: 'gray', new: 'blue' }[s] || ''}">${s === 'hot lead' ? ic('flame') : ''}${esc(s || 'new')}</span>`;
 
-function fmtTime(iso) {
-  if (!iso) return '';
-  const d = new Date(iso),
-    now = new Date();
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const y = new Date(now);
-  y.setDate(now.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+// ---------- dates and times: always in the business's time zone (Settings → General) ----------
+// so everyone sees the same time on any device, wherever they are.
+const bizTz = () => {
+  const tz = typeof meInfo !== 'undefined' && meInfo && meInfo.timezone;
+  if (!tz) return undefined;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return tz;
+  } catch {
+    return undefined; // unknown zone name: fall back to this device's clock
+  }
+};
+const toDate = (v) => (v instanceof Date ? v : new Date(v));
+/** "2026-12-13" for a moment, in the business time zone (to compare days). */
+const dayKey = (v) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: bizTz(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+    toDate(v),
+  );
+/** The hour (0–23) right now in the business time zone. */
+const bizHour = () =>
+  Number(new Intl.DateTimeFormat('en-GB', { timeZone: bizTz(), hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+/** "02:48 PM" */
+function fmtClock(v) {
+  if (!v) return '';
+  return toDate(v).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: bizTz() });
 }
-function fmtDay(iso) {
-  const d = new Date(iso),
-    now = new Date();
-  if (d.toDateString() === now.toDateString()) return 'Today';
-  const y = new Date(now);
-  y.setDate(now.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString([], {
+/** Chat-list style: the time today, "Yesterday", otherwise "13 Dec". */
+function fmtTime(v) {
+  if (!v) return '';
+  const k = dayKey(v);
+  if (k === dayKey(new Date())) return fmtClock(v);
+  if (k === dayKey(Date.now() - 86400000)) return 'Yesterday';
+  return toDate(v).toLocaleDateString([], { day: 'numeric', month: 'short', timeZone: bizTz() });
+}
+/** "Today", "Yesterday", otherwise "Sun, 13 Dec" (with the year when it isn't this year). */
+function fmtDay(v) {
+  if (!v) return '';
+  const k = dayKey(v);
+  const today = dayKey(new Date());
+  if (k === today) return 'Today';
+  if (k === dayKey(Date.now() - 86400000)) return 'Yesterday';
+  return toDate(v).toLocaleDateString([], {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
-    year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+    year: k.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric',
+    timeZone: bizTz(),
   });
 }
+/** Day and time: "Today 02:48 PM", "Yesterday 09:10 AM", "Sun, 13 Dec 11:30 AM". */
+const fmtWhen = (v) => (v ? `${fmtDay(v)} ${fmtClock(v)}` : '');
+/** A full date: "13 Dec 2026". */
+const fmtDate = (v) =>
+  v ? toDate(v).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric', timeZone: bizTz() }) : '';
 const mmss = (s) => {
   s = Math.max(0, Math.floor(s || 0));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;

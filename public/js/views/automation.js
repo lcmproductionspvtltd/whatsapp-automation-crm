@@ -325,7 +325,7 @@ function drawGuide({ settings, setup, faq, rules, showTab }) {
 
 /** Show a saved text the way a customer would see it. */
 function samplePlaceholders(t, settings) {
-  const h = new Date().getHours();
+  const h = bizHour(); // the business's time of day, like the bot uses
   return String(t || '')
     .replace(/\{\{\s*greeting\s*\}\}/gi, h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening')
     .replace(/\{\{\s*name\s*\}\}/gi, 'Rahul')

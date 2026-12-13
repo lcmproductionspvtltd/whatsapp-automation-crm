@@ -570,7 +570,7 @@ async function wfHistory(w) {
       const last = r.log[r.log.length - 1];
       return `<div class="wf-run"><div class="grow" style="min-width:0"><b>${esc(r.contact ? r.contact.name || '+' + r.contact.phone : 'Deleted customer')}</b>${w ? '' : ` <span class="muted small">· ${esc(r.workflow)}</span>`}
         <div class="muted small truncate">${last ? esc(last.msg) : ''}</div>
-        <div class="muted small">${fmtDay(r.started_at)} ${fmtTime(r.started_at)}${r.status === 'waiting' && r.next_at ? ` · next step ${fmtDay(r.next_at)} ${fmtTime(r.next_at)}` : ''}</div></div>
+        <div class="muted small">${fmtWhen(r.started_at)}${r.status === 'waiting' && r.next_at ? ` · next step ${fmtWhen(r.next_at)}` : ''}</div></div>
         ${pill(r.status)}${r.status === 'waiting' ? `<button class="icon-btn sm" data-stop="${r.id}" title="Stop for this customer">${ic('stop', 'sm')}</button>` : ''}
         ${r.contact ? `<button class="icon-btn sm" data-chat="${r.contact.id}" title="Open chat">${ic('chat', 'sm')}</button>` : ''}</div>`;
     })
@@ -734,7 +734,7 @@ async function wfForContact(c) {
   const active = runs.runs.filter((r) => r.status === 'waiting');
   const s = modal({
     title: `Workflows · ${esc(displayName(c))}`,
-    body: `${active.length ? `<h4 style="margin-top:0">In progress</h4>${active.map((r) => `<div class="wf-run"><div class="grow"><b>${esc(r.workflow)}</b><div class="muted small">${r.next_at ? `next step ${fmtDay(r.next_at)} ${fmtTime(r.next_at)}` : ''}</div></div><button class="btn sm" data-stop="${r.id}">${ic('stop', 'sm')} Stop</button></div>`).join('')}` : '<p class="muted small" style="margin-top:0">Not in any workflow right now.</p>'}
+    body: `${active.length ? `<h4 style="margin-top:0">In progress</h4>${active.map((r) => `<div class="wf-run"><div class="grow"><b>${esc(r.workflow)}</b><div class="muted small">${r.next_at ? `next step ${fmtWhen(r.next_at)}` : ''}</div></div><button class="btn sm" data-stop="${r.id}">${ic('stop', 'sm')} Stop</button></div>`).join('')}` : '<p class="muted small" style="margin-top:0">Not in any workflow right now.</p>'}
       <h4>Start a workflow</h4>${startable.length ? `<select id="wfPick">${startable.map((w) => `<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select>` : '<p class="muted small">Make a workflow that “Starts when: Started by hand” (Automation → Workflows) to send it to chosen customers.</p>'}`,
     foot: `<button class="btn" data-close>Close</button>${startable.length ? `<button class="btn primary" id="wfGo">${ic('play', 'sm')} Start</button>` : ''}`,
   });

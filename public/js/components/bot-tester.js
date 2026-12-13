@@ -22,7 +22,7 @@ async function botTester() {
     box.insertAdjacentHTML('beforeend', html);
     box.scrollTop = box.scrollHeight;
   };
-  const time = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const time = () => fmtClock(new Date());
   const bubble = (r) => {
     let inner = '';
     if (r.type === 'text') inner = wfmt(r.text);

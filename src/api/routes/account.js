@@ -12,6 +12,7 @@ module.exports = {
     connected: ws ? ws.connected() : false,
     business_name: ws ? ws.get('business_name') : '',
     business_type: ws ? ws.get('business_type') : 'shop',
+    timezone: ws ? ws.get('timezone') : 'Asia/Kolkata', // every date and time on screen uses it
     business: ws ? require('../../whatsapp/profile').summary(ws) : null,
     languages: ws ? languages.enabled(ws) : ['en'],
     // public parts of the owner's Meta app, so the Connect page can show Meta's one-click signup

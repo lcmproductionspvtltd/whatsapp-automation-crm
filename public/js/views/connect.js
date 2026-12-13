@@ -241,7 +241,7 @@ async function drawBizProfile(refresh = false) {
 // The tunnel's address changes on every start; the app tells Meta the new one by itself.
 function autoAddress(r) {
   const w = r.webhook_auto || {};
-  const when = w.synced_at ? `${fmtDay(w.synced_at)} ${fmtTime(w.synced_at)}` : '';
+  const when = w.synced_at ? `${fmtWhen(w.synced_at)}` : '';
   let state;
   if (!r.connected) state = `Once your number is connected, the app tells Meta this address by itself.`;
   else if (!w.auto)

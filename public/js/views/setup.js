@@ -356,9 +356,7 @@ views.setup = async () => {
             d.counts.workflows ? n(d.counts.workflows, 'workflow on', 'workflows on') : '',
           ]
             .filter(Boolean)
-            .join(
-              ' · ',
-            )}${d.last_webhook_at ? ` · last message from Meta ${fmtDay(d.last_webhook_at)} ${fmtTime(d.last_webhook_at)}` : ''}</p>
+            .join(' · ')}${d.last_webhook_at ? ` · last message from Meta ${fmtWhen(d.last_webhook_at)}` : ''}</p>
           <div class="row wrap" style="gap:8px;margin-top:12px">
             <button class="btn primary" data-goto="inbox">${ic('chat', 'sm')} Open Inbox</button>
             <button class="btn" data-goto="tester">${ic('play', 'sm')} Test your bot</button>
@@ -370,7 +368,7 @@ views.setup = async () => {
         <div class="row"><div class="grow"><b>${doneCount} of ${required.length} steps done</b>
           <p class="muted small">Next: ${next.title}</p></div><b class="pct">${pct}%</b></div>
         <div class="bar"><i style="width:${pct}%"></i></div>
-        ${d.last_webhook_at ? `<p class="muted small" style="margin-top:8px">${ic('check', 'xs')} Last message from Meta: ${fmtDay(d.last_webhook_at)} ${fmtTime(d.last_webhook_at)}</p>` : ''}
+        ${d.last_webhook_at ? `<p class="muted small" style="margin-top:8px">${ic('check', 'xs')} Last message from Meta: ${fmtWhen(d.last_webhook_at)}</p>` : ''}
       </div>`;
   $('#view').innerHTML = page(
     pageHead('Setup', 'From a fresh install to a live WhatsApp bot — one phase at a time.'),

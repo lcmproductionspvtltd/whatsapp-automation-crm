@@ -60,7 +60,7 @@ views.integrations = async () => {
                 .map(
                   (
                     k,
-                  ) => `<div class="key-row"><span class="aico">${ic('key', 'sm')}</span><div class="grow"><b>${esc(k.name)}</b><span class="muted small"><code>${esc(k.prefix)}</code> · created ${fmtDay(k.created_at)} · ${k.last_used_at ? `last used ${fmtDay(k.last_used_at)} ${fmtTime(k.last_used_at)}` : 'not used yet'}</span></div>
+                  ) => `<div class="key-row"><span class="aico">${ic('key', 'sm')}</span><div class="grow"><b>${esc(k.name)}</b><span class="muted small"><code>${esc(k.prefix)}</code> · created ${fmtDay(k.created_at)} · ${k.last_used_at ? `last used ${fmtWhen(k.last_used_at)}` : 'not used yet'}</span></div>
                   <button type="button" class="icon-btn sm" data-delkey="${k.id}" title="Delete key">${ic('trash', 'sm')}</button></div>`,
                 )
                 .join('')

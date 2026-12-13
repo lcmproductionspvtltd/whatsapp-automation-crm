@@ -184,7 +184,7 @@ async function drawCatalog(flash = '') {
     <div class="card cat-status ${linked ? 'on' : ''}">
       <div class="card-head"><div class="ico">${ic('grid')}</div>
         <div class="grow"><h3>${linked ? esc(c.catalog_name || 'WhatsApp catalog') : 'No catalog linked'}</h3>
-          <p class="muted small">${linked ? `Catalog ID ${esc(c.catalog_id)} · ${c.linked_products} product${c.linked_products === 1 ? '' : 's'} linked${c.synced_at ? ` · last import ${fmtDay(c.synced_at)} ${fmtTime(c.synced_at)}` : ''}` : 'Show your Meta catalog right inside WhatsApp: customers browse, see prices and send you a cart.'}</p></div>
+          <p class="muted small">${linked ? `Catalog ID ${esc(c.catalog_id)} · ${c.linked_products} product${c.linked_products === 1 ? '' : 's'} linked${c.synced_at ? ` · last import ${fmtWhen(c.synced_at)}` : ''}` : 'Show your Meta catalog right inside WhatsApp: customers browse, see prices and send you a cart.'}</p></div>
         ${linked ? `<span class="pill">${ic('check')}Linked</span>` : ''}</div>
       <div class="row wrap" style="margin-top:14px;gap:8px">
         ${linked ? `<button class="btn primary" id="catSync">${ic('refresh', 'sm')} Import / update products</button><button class="btn" id="catUnlink">${ic('x', 'sm')} Unlink</button>` : `<button class="btn primary" id="catFind">${ic('search', 'sm')} Find my catalog</button>`}

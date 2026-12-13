@@ -354,7 +354,7 @@ function bubbleHtml(m) {
     m.status === 'failed'
       ? `<div class="error">${ic('alert', 'sm')}<span>Not delivered: ${esc(m.error || 'unknown error')}</span></div>`
       : '';
-  const time = new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const time = fmtClock(m.created_at);
   return `<div class="bubble ${m.direction} ${m.source === 'bot' ? 'bot' : ''}" data-id="${m.id}" data-sig="${esc(sig(m))}">${src}${mediaHtml}${text ? wfmt(text) : ''}${btns}${err}<span class="foot">${time} ${tick}</span><div class="clear"></div></div>`;
 }
 
@@ -376,7 +376,7 @@ async function loadMessages() {
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120 || !chat.lastId;
   let html = '';
   for (const m of r.messages) {
-    const day = new Date(m.created_at).toDateString();
+    const day = dayKey(m.created_at);
     if (day !== chat.lastDay) {
       html += `<div class="day">${fmtDay(m.created_at)}</div>`;
       chat.lastDay = day;
@@ -482,7 +482,7 @@ function renderPanel(c, target) {
       <button class="btn primary block" style="margin-top:20px">Save contact</button>
       <button type="button" class="btn block" id="wfContact" style="margin-top:8px">${ic('flow', 'sm')} Workflows</button>
     </form>
-    <p class="muted small" style="margin-top:14px;text-align:center">Customer since ${c.created_at ? new Date(c.created_at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</p>`;
+    <p class="muted small" style="margin-top:14px;text-align:center">Customer since ${c.created_at ? fmtDate(c.created_at) : '—'}</p>`;
   const x = $('#panelX', p);
   if (x) x.onclick = () => toggleProfile(c);
   $('#wfContact', p).onclick = () => wfForContact(c);

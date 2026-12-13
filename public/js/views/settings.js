@@ -463,6 +463,7 @@ views.options = async () => {
     try {
       await api('settings_save', { body });
       toast('Settings saved');
+      if (body.timezone) meInfo.timezone = body.timezone; // every date and time on screen follows at once
       if ((body.business_type || 'shop') !== typeAtLoad) {
         // stock texts (welcome, list title…) switch to the new wording: show them
         meInfo.business_type = body.business_type;
@@ -642,7 +643,8 @@ async function drawTeam() {
 const SETTING_HINTS = {
   business_name: 'Shown to customers in greetings ({{business}}) and in the browser tab.',
   persona_name: 'Used when a customer asks who they are talking to, e.g. “I’m Riya, Kerala Silks’ virtual assistant”.',
-  timezone: 'Used for “Good morning / afternoon / evening” greetings.',
+  timezone:
+    'Every date and time in the app, the “Good morning / evening” greetings, opening hours and workflow timings use this time zone — for everyone, on any device.',
   bot_enabled: 'Switch off to stop all automatic replies. You can still chat from the inbox.',
   welcome_enabled: 'Sent the very first time a customer messages you.',
   welcome_text: 'Shown with a “View products” button.',

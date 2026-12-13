@@ -12,7 +12,7 @@ const STATUS = {
   done: ['blue', 'Done'],
   no_show: ['red', 'No-show'],
 };
-const fmtDate = (d) =>
+const apptDayLabel = (d) =>
   new Date(d + 'T12:00:00Z').toLocaleDateString('en-IN', {
     weekday: 'long',
     day: 'numeric',
@@ -85,7 +85,7 @@ function apptList(list, empty) {
     .map(
       (
         g,
-      ) => `<div class="appt-day"><h4>${g.key === 'nodate' ? 'Time to agree' : esc(fmtDate(g.key))}${g.key === apptData.today ? ' <span class="pill blue">Today</span>' : ''}</h4>
+      ) => `<div class="appt-day"><h4>${g.key === 'nodate' ? 'Time to agree' : esc(apptDayLabel(g.key))}${g.key === apptData.today ? ' <span class="pill blue">Today</span>' : ''}</h4>
       <div class="card appt-card">${g.items.map(apptRow).join('')}</div></div>`,
     )
     .join('');
