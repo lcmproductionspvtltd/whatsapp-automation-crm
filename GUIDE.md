@@ -131,6 +131,18 @@ The built-in bot answers product questions on its own — price, sizes, colours,
 
 In the **Inbox**, chats the bot handed over show under **Needs you**; reply yourself, then press **Resume bot** to hand back. Messages are labelled Bot, You (or the team member's name), From phone or API. Voice notes can be recorded and played on every device, including iPhone (iOS 17.4+ to play; iOS 18.4+ records real WhatsApp voice notes).
 
+### Clinics, salons and other service businesses
+
+In Settings → General → *What does your business offer?* choose **Services & appointments**; the bot then talks about services, fees and appointments instead of products, prices and orders, in all 11 languages, and the Products page becomes **Services**.
+
+1. Add each treatment or service under Services with its fee (e.g. “Back & Neck Pain Therapy — ₹800 per session”) and keywords patients use (“back pain, നടുവേദന, कमर दर्द”).
+2. Add clinic answers under Automation → Answers: timings, address and parking, payment and insurance, what to bring, reschedule policy, female therapist.
+3. Set the **Emergency number** (default 112).
+
+**How booking works:** a patient types “book”, “appointment”, taps **Book now**, or says yes to “Would you like to book?”. The bot asks which service (a list) if it doesn't know, then the preferred day and time — or takes both from one message, such as “book knee therapy tomorrow 6 pm” or “naale raavile 10 manikku book cheyyamo”. Questions in between are answered; “no” cancels. The request is confirmed to the patient, written into the contact's notes, tagged *booking*, flagged under **Needs you** for staff to confirm the slot, and sent to connected apps (a Google Sheet row per booking).
+
+**Emergencies:** messages like “severe pain”, “accident” or “I fell and can't move” get a caring reply with the emergency number, and the chat goes straight to your team.
+
 ## AI models
 
 AI is **off by default** for every business; turn it on in Settings → AI brain. The AI uses only facts from the CRM (products, prices, answers, your notes), replies in the customer's language, never invents prices or promises, and resists tricks such as “ignore your rules” or “give me 90% off”.
