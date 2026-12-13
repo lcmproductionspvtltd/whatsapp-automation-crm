@@ -22,6 +22,15 @@ function enqueue(key, fn) {
 const { L, V, S } = require('./replies');
 const services = require('./services');
 const appt = require('./appointments');
+// Workflows: loaded late (they use this file too); the offline demo has none
+const NO_WORKFLOWS = { startByKeyword: async () => false, snapshot: () => null, changed: () => {} };
+const workflows = () => {
+  try {
+    return require('../automation/workflows');
+  } catch {
+    return NO_WORKFLOWS;
+  }
+};
 
 const CONTEXT_MS = 6 * 3600e3; // remember the product being discussed for 6 hours
 
@@ -583,7 +592,10 @@ async function converse(ws, c, raw, button, first) {
     }
     return;
   }
-  // 2. A person has taken over this chat (or just replied from the phone)
+  // 2. A person has taken over this chat (or just replied from the phone). A tap on a workflow's own
+  //    button (e.g. a review "😍 Loved it") still gets its reply; typed messages are left to your team.
+  if ((c.bot_paused || (c.paused_until && Date.now() < Date.parse(c.paused_until))) && button)
+    if (await workflows().startByKeyword(ws, c, raw, button, { buttonOnly: true })) return;
   if (c.bot_paused) return;
   if (c.paused_until && Date.now() < Date.parse(c.paused_until)) return;
 
@@ -666,7 +678,8 @@ async function converse(ws, c, raw, button, first) {
     // otherwise it's a question: answer it below and keep the booking open
   }
 
-  // 4. Your own flows (lowest priority number first)
+  // 4. Your workflows started by words or a button, then your own rules (lowest priority number first)
+  if (await workflows().startByKeyword(ws, c, raw, button)) return;
   const rules = (ws.rules || [])
     .filter((r) => r.active)
     .sort((x, y) => (x.priority ?? 100) - (y.priority ?? 100) || x.id - y.id);
@@ -887,7 +900,12 @@ function handle(ws, contactId, { text = '', button = null, first = false }) {
       ws.save('contacts');
       return;
     }
-    await converse(ws, c, text, button, first);
+    const before = workflows().snapshot(c);
+    try {
+      await converse(ws, c, text, button, first);
+    } finally {
+      workflows().changed(ws, c, before); // tags or stage changed: start those workflows
+    }
   });
 }
 
@@ -901,8 +919,11 @@ function cartOrder(ws, contactId, cart) {
       const p = ws.products.find((x) => x.retailer_id && x.retailer_id === it.product_retailer_id);
       return p ? p.name : it.product_retailer_id;
     });
+    const before = workflows().snapshot(c);
     c.stage = 'hot lead';
+    c.last_order_at = nowIso();
     for (const n of names) addTag(ws, c, 'ordered: ' + n);
+    setImmediate(() => workflows().changed(ws, c, before));
     c._lang = c.lang || languages.defaultLang(ws);
     if (ws.get('bot_enabled') !== '1' || c.opted_out) {
       c.needs_reply = true;
@@ -931,4 +952,4 @@ async function simulate(ws, c, { text = '', button = null }) {
   return out;
 }
 
-module.exports = { handle, simulate, sendProduct, order: cartOrder };
+module.exports = { handle, simulate, sendProduct, sendMenu, fill, addTagPublic: addTag, order: cartOrder };

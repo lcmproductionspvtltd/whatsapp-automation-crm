@@ -159,6 +159,7 @@ module.exports = {
 
   'POST contact_update': ({ ws, acc, body }) => {
     const c = visibleContact(ws, acc, body.id);
+    const before = require('../../automation/workflows').snapshot(c);
     if ('assigned_to' in body) {
       const to = body.assigned_to ? Number(body.assigned_to) : null;
       if (to && to !== ws.id && !auth.teamOf(ws.id).some((m) => m.id === to)) fail('Unknown team member');
@@ -170,6 +171,7 @@ module.exports = {
     for (const f of ['bot_paused', 'opted_out', 'needs_reply'])
       if (f in body) c[f] = Boolean(Number(body[f]) || body[f] === true);
     ws.save('contacts');
+    require('../../automation/workflows').changed(ws, c, before); // e.g. tag "vip" → VIP welcome workflow
     return { ok: true, contact: c };
   },
 

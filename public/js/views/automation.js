@@ -26,9 +26,10 @@ const ACTIONS = {
 let automationTab = recall('automation', 'guide');
 const AUTOMATION_TABS = [
   ['guide', 'flag', 'Guide'],
+  ['workflows', 'flow', 'Workflows'],
   ['answers', 'chat', 'Answers'],
   ['rules', 'zap', 'Rules'],
-  ['flow', 'flow', 'How it works'],
+  ['flow', 'help', 'How it works'],
 ];
 
 views.rules = async () => {
@@ -40,6 +41,7 @@ views.rules = async () => {
     ),
     `${tabBar(AUTOMATION_TABS, automationTab)}
      <div data-panel="guide"><div id="guide">${loading()}</div></div>
+     <div data-panel="workflows"><div id="wfRoot">${loading()}</div></div>
      <div data-panel="answers">
        <div class="explain">
          <div class="ex-chat"><div class="ex-in">Do you deliver to Kochi?</div><div class="ex-out">We deliver all over India in 3–5 days 🚚</div></div>
@@ -90,6 +92,8 @@ views.rules = async () => {
   } catch (e) {
     return fail(e);
   }
+
+  workflowsPanel($('#wfRoot'));
 
   // ---- answers ----
   if (!faq.length)

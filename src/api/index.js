@@ -17,6 +17,7 @@ const handlers = Object.assign(
   require('./routes/team'),
   require('./routes/integrations'),
   require('./routes/appointments'),
+  require('./routes/workflows'),
 );
 
 // Calls that work without being logged in
@@ -46,6 +47,9 @@ const AGENT = new Set([
   'GET appointment_slots',
   'POST appointment_update',
   'POST appointment_create',
+  'GET workflows',
+  'GET workflow_runs',
+  'POST workflow_start',
 ]);
 const MANAGER_DENY = new Set([
   'POST connect',

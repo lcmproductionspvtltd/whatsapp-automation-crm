@@ -485,10 +485,12 @@ function renderPanel(c, target) {
       <label class="switch"><input type="checkbox" name="bot_paused" ${c.bot_paused ? 'checked' : ''}><span>Pause bot<small>You reply to this customer yourself</small></span></label>
       <label class="switch"><input type="checkbox" name="opted_out" ${c.opted_out ? 'checked' : ''}><span>Opted out<small>No automatic messages</small></span></label>
       <button class="btn primary block" style="margin-top:20px">Save contact</button>
+      <button type="button" class="btn block" id="wfContact" style="margin-top:8px">${ic('flow', 'sm')} Workflows</button>
     </form>
     <p class="muted small" style="margin-top:14px;text-align:center">Customer since ${c.created_at ? new Date(c.created_at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</p>`;
   const x = $('#panelX', p);
   if (x) x.onclick = () => toggleProfile(c);
+  $('#wfContact', p).onclick = () => wfForContact(c);
   $('#contactForm', p).onsubmit = (e) => {
     e.preventDefault();
     const f = new FormData(e.target);

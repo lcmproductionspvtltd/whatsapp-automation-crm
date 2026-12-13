@@ -28,6 +28,12 @@ views.integrations = async () => {
     ['GET', '/templates', 'Your approved message templates'],
     ['GET', '/contacts?phone=91…', 'Look up a contact'],
     ['POST', '/contacts', 'Create or update a contact: name, tags, notes, stage'],
+    ['GET', '/workflows', 'Your workflows (Automation → Workflows)'],
+    [
+      'POST',
+      '/workflows/{id}/start',
+      'Start a “Started by hand or by another app” workflow: { "phones": ["9198…"], "name": "…" }',
+    ],
     ['GET', '/status', 'Check the key and the WhatsApp connection'],
   ];
 

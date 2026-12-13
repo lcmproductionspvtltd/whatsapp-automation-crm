@@ -117,6 +117,8 @@ function addMessage(ws, contact, msg) {
   ws.saveChat(contact.id);
   if (m.wa_message_id) indexWa(ws, m.wa_message_id, contact.id, m.id);
   contact.last_message_at = m.created_at;
+  if (m.direction === 'out') contact.last_outbound_at = m.created_at;
+  if (m.direction === 'out' && (m.source === 'agent' || m.source === 'phone')) contact.last_agent_at = m.created_at;
   contact.last_message_preview = String(m.body || '').slice(0, 120);
   ws.save('contacts');
   return m;

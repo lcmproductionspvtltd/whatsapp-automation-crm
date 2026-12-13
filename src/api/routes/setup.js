@@ -37,6 +37,7 @@ module.exports = {
         templates: Boolean(m.templates),
         catalog: Boolean(ws.get('catalog_id')),
         tested: ws.get('setup_tested') === '1',
+        workflows: ws._('workflows', []).some((w) => w.active),
         tech_provider: Boolean(m.tech_provider),
         platform: Boolean(P.app_id && P.config_id && P.app_secret),
       },

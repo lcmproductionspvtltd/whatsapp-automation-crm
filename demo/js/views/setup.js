@@ -165,6 +165,19 @@ function setupSteps(d) {
       actions: [{ label: 'Automation guide', go: 'rules', tab: 'guide' }],
     },
     {
+      id: 'workflows',
+      phase: 4,
+      auto: true,
+      title: 'Build your automation (workflows)',
+      why: 'Follow-ups, appointment reminders, review requests, order alerts and team alerts — made for your type of business in one minute.',
+      how: [
+        'Open <b>Automation → Workflows → Build for my business</b>.',
+        'Choose your type of business (shop, online store, clinic, salon, restaurant, coaching, real estate…) and what should happen automatically.',
+        'Read each workflow, change the words to yours, press <b>Test</b>, and switch it on.',
+      ],
+      actions: [{ label: 'Open Workflows', go: 'rules', tab: 'workflows' }],
+    },
+    {
       id: 'tested',
       phase: 4,
       auto: true,

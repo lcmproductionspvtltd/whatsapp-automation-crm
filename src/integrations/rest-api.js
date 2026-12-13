@@ -100,6 +100,7 @@ function upsertContact(ws, phone, { name, tags, notes, stage } = {}) {
     ws.contacts.push(c);
   }
   if (name && !c.name) c.name = String(name).trim();
+  const before = require('../automation/workflows').snapshot(c);
   if (tags) {
     const set = new Set(
       String(c.tags || '')
@@ -113,6 +114,7 @@ function upsertContact(ws, phone, { name, tags, notes, stage } = {}) {
   if (notes !== undefined) c.notes = String(notes);
   if (stage && STAGES.includes(stage)) c.stage = stage;
   ws.save('contacts');
+  require('../automation/workflows').changed(ws, c, before);
   return c;
 }
 
@@ -309,6 +311,41 @@ async function route(ctx) {
   if (method === 'POST' && sub === 'contacts') {
     const c = upsertContact(ws, phoneOf(body.phone), body);
     return contactView(c);
+  }
+  // Workflows: list them, and start a "Started by hand / by another app" workflow for phone numbers
+  if (method === 'GET' && sub === 'workflows') {
+    const W = require('../automation/workflows');
+    return {
+      workflows: W.flows(ws).map((w) => ({
+        id: w.id,
+        name: w.name,
+        active: w.active,
+        trigger: w.trigger.type,
+        can_start: w.active && w.trigger.type === 'manual',
+      })),
+    };
+  }
+  if (method === 'POST' && (mm = /^workflows\/(\d+)\/start$/.exec(sub))) {
+    const W = require('../automation/workflows');
+    const wf = W.flows(ws).find((w) => w.id === Number(mm[1])) || err(404, 'not_found', 'No workflow with this id.');
+    if (!wf.active || wf.trigger.type !== 'manual')
+      err(400, 'not_startable', 'Only workflows that are on and “Started by hand or by another app” can be started.');
+    const phones = [].concat(body.phones || body.phone || []).slice(0, 1000);
+    if (!phones.length) err(400, 'invalid_body', 'Send { "phones": ["9198…"], "name"?: "…" }.');
+    const results = [];
+    let i = 0;
+    for (const p of phones) {
+      const c = upsertContact(ws, phoneOf(p), phones.length === 1 ? body : {});
+      const r = W.start(ws, wf, c, { via: key.name }, Date.now() + i * 1500);
+      if (r) i++;
+      results.push({
+        phone: c.wa_id,
+        contact_id: c.id,
+        started: Boolean(r),
+        ...(r ? { run_id: r.id } : { reason: c.opted_out ? 'opted_out' : 'already_in_workflow_or_not_in_audience' }),
+      });
+    }
+    return [202, { started: results.filter((r) => r.started).length, results }];
   }
   err(404, 'not_found', `Unknown endpoint: ${method} /api/v1/${sub}`);
 }

@@ -293,4 +293,5 @@ const cloud = require('./src/cloud-backup');
   });
 
   cloud.start();
+  require('./src/automation/workflows').startClock(); // timed workflows: reminders, follow-ups, broadcasts
 })();

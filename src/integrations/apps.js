@@ -23,6 +23,10 @@ const EVENTS = {
   'booking.confirmed': 'Appointment confirmed',
   'booking.cancelled': 'Appointment cancelled',
   'booking.moved': 'Appointment moved to another time',
+  'booking.done': 'Visit marked done',
+  'booking.no_show': 'Patient / client did not come',
+  'workflow.alert': 'A workflow alerts your team',
+  'workflow.event': 'A workflow step "Send to connected apps"',
   'chat.needs_reply': 'A chat needs you (bot handed over)',
   'message.status': 'Message delivered / read / failed',
 };
@@ -69,6 +73,14 @@ function headline(event, d) {
       return `📅 Appointment ${event.split('.')[1]}: ${who(c)}\n${d.booking?.service || ''} — ${d.booking?.when_text || ''}`;
     case 'booking.requested':
       return `📅 Appointment request from ${who(c)}\n${d.booking?.service || 'Service to confirm'} — ${d.booking?.when_text || 'time to confirm'}`;
+    case 'booking.done':
+      return `✅ Visit done: ${who(c)} — ${d.booking?.service || ''}`;
+    case 'booking.no_show':
+      return `🚫 No-show: ${who(c)} — ${d.booking?.service || ''} ${d.booking?.when_text || ''}`;
+    case 'workflow.alert':
+      return `🔔 ${d.workflow}: ${who(c)}${d.message ? ` — ${d.message}` : ''}`;
+    case 'workflow.event':
+      return `⚙️ ${d.workflow}${d.label ? ` · ${d.label}` : ''}: ${who(c)}`;
     case 'chat.needs_reply':
       return `🙋 ${who(c)} needs you${d.reason ? ` — ${d.reason}` : ''}`;
     case 'message.status':
@@ -91,6 +103,7 @@ function row(event, d, at) {
     phone: c.phone || '',
     message:
       d.message?.text ||
+      (typeof d.message === 'string' ? d.message : '') ||
       d.order?.summary ||
       (d.booking ? `${d.booking.service || '?'} — ${d.booking.when_text || d.booking.when || '?'}` : '') ||
       d.reason ||

@@ -464,6 +464,7 @@ views.options = async () => {
       if ((body.business_type || 'shop') !== typeAtLoad) {
         // stock texts (welcome, list title…) switch to the new wording: show them
         meInfo.business_type = body.business_type;
+        syncNav();
         dirty = false;
         return views.options();
       }

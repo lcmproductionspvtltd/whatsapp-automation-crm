@@ -29,6 +29,7 @@ async function post(url, body, secret) {
 
 /** Fire and forget: one retry after 5 s. Never slows down or breaks message handling. */
 function emit(ws, event, data) {
+  require('../automation/workflows').onEvent(ws, event, data); // workflows started by this event
   apps.emit(ws, event, data);
   const url = ws.get('api_webhook_url');
   if (!url || !ws.list('api_webhook_events').includes(event)) return;

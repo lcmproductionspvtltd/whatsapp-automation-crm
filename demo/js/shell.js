@@ -26,20 +26,35 @@ function canOpen(view) {
   if (r === 'manager') return !['connect', 'integrations', 'accounts'].includes(view);
   return true;
 }
+function navItems() {
+  return NAV.filter((n) => canOpen(n[0]))
+    .map(
+      ([v, i, t, main]) => (
+        (t = v === 'products' ? PS(t, 'Services') : t),
+        `<a class="nav-item ${main ? '' : 'desk'}" data-view="${v}" title="${t}">${ic(i)}<span>${t}</span>${v === 'inbox' ? '<b class="dot hidden" data-dot="human"></b>' : v === 'connect' ? '<b class="dot hidden" data-dot="connect"></b>' : ''}</a>`
+      ),
+    )
+    .join('');
+}
+/** The business switched between products and services: menu labels and the Appointments page follow. */
+function syncNav() {
+  const more = $('#moreBtn');
+  if (!more) return;
+  $$('.nav-item[data-view]').forEach((a) => a.remove());
+  more.insertAdjacentHTML('beforebegin', navItems());
+  $$('.nav-item[data-view]').forEach((a) => {
+    a.onclick = () => go(a.dataset.view);
+    a.classList.toggle('active', a.dataset.view === current);
+  });
+  setDots();
+}
 function renderShell() {
   const owner = me.role === 'owner';
   $('#root').innerHTML = `
     <div class="app" id="app">
       <nav class="nav">
         <div class="logo" title="iBill WhatsApp CRM"><img src="icons/logo.png" alt="iBill WhatsApp CRM"></div>
-        ${NAV.filter((n) => canOpen(n[0]))
-          .map(
-            ([v, i, t, main]) => (
-              (t = v === 'products' ? PS(t, 'Services') : t),
-              `<a class="nav-item ${main ? '' : 'desk'}" data-view="${v}" title="${t}">${ic(i)}<span>${t}</span>${v === 'inbox' ? '<b class="dot hidden" data-dot="human"></b>' : v === 'connect' ? '<b class="dot hidden" data-dot="connect"></b>' : ''}</a>`
-            ),
-          )
-          .join('')}
+        ${navItems()}
         <a class="nav-item mob" id="moreBtn">${ic('more')}<span>More</span><b class="dot hidden" data-dot="connect"></b></a>
         <div class="spacer"></div>
         <a class="nav-item desk biz-nav" id="bizNav"></a>

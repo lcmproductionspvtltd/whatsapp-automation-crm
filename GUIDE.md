@@ -147,6 +147,36 @@ In Settings → General → *What does your business offer?* choose **Services &
 
 **Starter answers:** Automation → Answers → **Starter answers** adds ready replies for common clinic questions (how many sessions, how long is a session, prescription, what to wear and bring, insurance, cancel or reschedule, female therapist, does it hurt) or salon questions. Read and change each one to match your business, then press **Save answers**.
 
+## Workflows: what to send, when, and to whom
+
+Workflows work for every kind of business — online stores, shops, restaurants, clinics, salons, gyms, coaching, real estate, repairs. Open **Automation → Workflows**.
+
+**Build for my business (one minute):** press **Build for my business**, choose your type of business, tick what should happen automatically, and press **Create**. You get ready workflows and starter answers; the bot's wording switches to products or services to match. Read each workflow, change the words to your own (**Edit**), press **Test**, and switch it on.
+
+| Goal | What happens |
+| --- | --- |
+| Follow up new enquiries | A new customer who hasn't ordered or booked after 3 hours gets a friendly nudge with buttons. Stops as soon as they reply. |
+| Follow up interested customers | Someone who asked about a product but didn't order hears from you again 20 hours later (still inside the 24-hour window). |
+| New order → alert your team | Every catalog order alerts your team (Needs you, Slack, Teams, Telegram…) and is tagged *new order*. |
+| Ask for a review | 2 days after you move a customer to *customer*: “How was everything?” with 😍 / 🙂 / 😕 buttons. Happy customers get your review link; unhappy ones get an apology, the chat pauses and your team is alerted. |
+| Appointment reminders | 24 hours and 2 hours before each confirmed appointment, with “✅ I'll be there” and “📅 Change time”. |
+| After the visit | Thanks and a quick rating a few hours after you mark a visit *Done*; later a reminder to book the next session (needs a template). |
+| Missed appointment | A kind “we missed you” with a **Book again** button. |
+| Win back quiet customers | After 45 days without a message, your approved offer template (stays off until you choose the template). |
+| Never keep customers waiting | If a chat waits 15 minutes for your team: “Thanks for waiting…” and an alert. |
+
+**Make your own:** **New workflow** → a name → **When** it starts → **Who** (optional: only customers with certain tags or in certain stages) → the **steps** in order → options. Starts: a new customer writes, words or a button tap, a tag is added, the stage changes, a catalog order, an appointment is requested / confirmed / cancelled, hours before an appointment, a visit is done, a no-show, no reply for some hours, no message for some days, a chat waiting for your team, a date and time (broadcast, once or repeating), or started by hand from the Inbox or by another app through the API. Steps: a message (several versions separated by a line `---` are picked at random), a message with up to 3 buttons, a photo / video / document / audio, a product or the list, an approved template, **Wait** (minutes, hours or days, optionally until a time of day), **Continue only if…** (replied, has a tag, is in a stage, ordered, booked, 24-hour window open, language), add or remove a tag, set the stage, assign to a team member, alert your team, send to connected apps, stop.
+
+**Buttons that start other workflows:** give a button an ID such as `review:bad` and make a workflow that starts on “words or a button” with that ID. The IDs `menu` (your list) and `agent` (a person) work by themselves. A tap on a workflow's button is answered even in a chat your team has taken over.
+
+**Variables:** {{name}}, {{business}}, {{greeting}}, {{service}} and {{when}} (appointments), {{order}} (orders), {{review\_link}} (Workflows → Settings; the sentence is left out until you add one), {{phone}}.
+
+**Keeping your number safe:** workflows never message people who opted out. WhatsApp allows normal messages only within 24 hours of the customer's last message; after that only an approved template. Each message step has “If the 24-hour window is closed: send template …” — without one, that message is skipped and the history says so. Reminders, win-backs and broadcasts usually need a template; cards show **Add an approved template** until they have one. Broadcasts go out one message every 1.5 seconds. **Quiet hours** (Workflows → Settings, default 9 pm – 8 am) hold automatic messages until morning, but someone chatting with you right now still gets answers.
+
+**Test, history and stats:** **Test** shows the messages in a pretend chat with the waits skipped — nothing is sent. **History** lists every customer in a workflow, the step they're on, when the next step happens, and why a workflow stopped (they replied, a condition, opted out); you can stop it for one customer. Each card shows how many started, how many messages went out and how many are in progress. In the **Inbox**, a customer's profile → **Workflows** shows what they're in and starts a “Started by hand” workflow for them.
+
+**From another app:** `GET /api/v1/workflows` lists workflows; `POST /api/v1/workflows/{id}/start` with `{ "phones": ["9198…"], "name": "…" }` starts one that is on and “Started by hand or by another app”.
+
 **Emergencies:** messages like “severe pain”, “accident” or “I fell and can't move” get a caring reply with the emergency number, and the chat goes straight to your team.
 
 ## AI models

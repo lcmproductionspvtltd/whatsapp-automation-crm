@@ -119,6 +119,7 @@ module.exports = {
       (event = 'booking.moved'), (key = 'appt_moved');
     } else if (action === 'done' || action === 'no_show') {
       b.status = action;
+      event = action === 'done' ? 'booking.done' : 'booking.no_show'; // e.g. a feedback or "we missed you" workflow
     } else fail('Unknown action');
     b.updated_at = nowIso();
     b.updated_by = acc.name || acc.username;

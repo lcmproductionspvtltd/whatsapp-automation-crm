@@ -25,7 +25,12 @@ const DEFAULTS = {
   appt_hours: '', // JSON {0..6: ['09:00','18:00'] | null}; empty = Mon–Sat 9–6
   appt_slot_min: '30', // length of one appointment slot (minutes)
   appt_capacity: '1', // appointments at the same time (therapists / chairs)
-  appt_auto_confirm: '0', // 1 = the bot confirms free slots itself; 0 = your team confirms
+  appt_auto_confirm: '0',
+  wf_quiet: '1',
+  wf_quiet_from: '21:00',
+  wf_quiet_to: '08:00',
+  review_link: '',
+  business_category: '', // 1 = the bot confirms free slots itself; 0 = your team confirms
   bot_enabled: '1',
   welcome_enabled: '1',
   welcome_text:
