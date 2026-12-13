@@ -114,6 +114,7 @@ async function logout() {
   chat.id = null;
   setAppBadge(0);
   audio.pause();
+  $('#installCard')?.remove();
   meInfo = await api('me').catch(() => meInfo);
   showAuth(false);
 }
