@@ -281,7 +281,9 @@ let LOCAL_KEY = '';
     console.log(`     On this computer:   http://localhost:${PORT}`);
     for (const ip of lan) console.log(`     On your phone (same Wi-Fi): http://${ip}:${PORT}`);
     console.log(`     Data folder:        ${store.DATA_DIR}\n`);
-    if (process.argv.includes('--tunnel') || process.env.TUNNEL === '1') tunnel.start(PORT);
+    if (process.argv.includes('--tunnel') || process.env.TUNNEL === '1')
+      // every new tunnel address is sent to Meta for each connected WhatsApp account
+      tunnel.start(PORT, (url) => require('./src/whatsapp/webhook-address').onAddress(url));
     if (process.argv.includes('--open')) {
       const cmd = process.platform === 'win32' ? 'start ""' : process.platform === 'darwin' ? 'open' : 'xdg-open';
       require('child_process').exec(`${cmd} http://localhost:${PORT}`);

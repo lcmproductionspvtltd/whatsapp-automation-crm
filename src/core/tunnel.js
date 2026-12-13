@@ -40,7 +40,7 @@ function start(port, onUrl) {
       status = 'on';
       console.log(`\n  🌍 Public address: ${publicUrl}`);
       console.log(`     WhatsApp webhook: ${publicUrl}/webhook`);
-      console.log('     (This address changes each time you restart — update it in Meta if it does.)\n');
+      console.log('     (It changes on every start — the app tells Meta the new address by itself.)\n');
       if (onUrl) onUrl(publicUrl);
     }
   };

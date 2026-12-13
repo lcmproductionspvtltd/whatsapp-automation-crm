@@ -26,6 +26,7 @@ const DEFAULTS = {
   appt_slot_min: '30', // length of one appointment slot (minutes)
   appt_capacity: '1', // appointments at the same time (therapists / chairs)
   appt_auto_confirm: '0',
+  webhook_auto: '1', // on your own computer: tell Meta the tunnel's new address on every start
   wf_quiet: '1',
   wf_quiet_from: '21:00',
   wf_quiet_to: '08:00',

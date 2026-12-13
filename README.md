@@ -20,7 +20,7 @@ A self-contained WhatsApp CRM and auto-reply bot for any business, built **only*
    - **Windows:** double-click `Setup-Windows.bat`
    - **Linux / terminal:** `./start-linux.sh` or `node server.js --open --tunnel`
 2. Your browser opens the CRM, and the window shows a public `https://….trycloudflare.com` address. Use that address for the WhatsApp webhook (Setup shows it with a copy button). Keep the window open while the CRM runs.
-   - The free tunnel address changes every time you restart, so you'd have to update the webhook in Meta each time. For a fixed address, host on Render (below).
+   - The free tunnel address changes every time you restart — the app tells Meta the new address by itself (_Connect_ shows it, with **Update now**; you can switch it off there). The computer must stay on and online for replies. For an address that never changes, host on Render (below).
 3. Log in with the **first login**:
 
    | Username | Password     |
@@ -151,6 +151,7 @@ src/
     messenger.js              Sending + 24-hour / opt-out rules + chat history
     webhook.js                Incoming messages, receipts, coexistence sync
     profile.js                Business profile (photo, about) from Meta, kept locally
+    webhook-address.js        On a computer: tells Meta the tunnel's new address on every start
     ogg.js                    Browser recordings (WebM) → WhatsApp voice notes (Ogg/Opus)
   bot/
     engine.js                 Conversation flow, memory, human-like sending, test mode

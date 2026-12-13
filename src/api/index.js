@@ -53,6 +53,7 @@ const AGENT = new Set([
 ]);
 const MANAGER_DENY = new Set([
   'POST connect',
+  'POST webhook_sync',
   'POST disconnect',
   'POST embedded_signup',
   'POST request_sync',

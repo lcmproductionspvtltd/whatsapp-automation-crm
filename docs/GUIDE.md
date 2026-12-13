@@ -35,7 +35,7 @@ Double-click the setup file for your system; it installs what it needs, starts t
 4. Keep the window open while the CRM runs; closing it stops the CRM. Double-clicking the setup file again while it runs just opens the browser.
 5. Phones on the same Wi-Fi can open the `http://192.168…:3000` address the window shows.
 
-The free tunnel address changes every time you restart, so you must paste the new address into Meta's webhook settings each time. For a fixed address that works 24/7, host on Render (next section). Your data is saved automatically in `iBill-WhatsApp-CRM-Data` in your home folder; the first start moves any data from an older `data` folder there.
+The free tunnel address changes every time you start the app — and the app tells Meta the new address by itself for every connected WhatsApp number, so messages keep arriving without you opening Meta. Connect shows the current address, when Meta last accepted it, and an Update now button; you can switch the automatic update off there. Keep the computer on and online, or customers won't get replies until it's back. For a fixed address that works 24/7 without your computer, host on Render (next section). Your data is saved automatically in `iBill-WhatsApp-CRM-Data` in your home folder; the first start moves any data from an older `data` folder there.
 
 ## Host it in the cloud on Render
 
@@ -307,7 +307,7 @@ What to do depends on the change; the updater reads its address from a file, so 
 | Problem | What to do |
 | --- | --- |
 | Mac says the file can't be opened | Right-click Setup.command or Update.command → Open → Open (first time only). |
-| Messages don't arrive in the CRM | Check Meta's webhook Callback URL and Verify token match the Connect page, and that **messages** is subscribed. On a computer, the tunnel address changes at each restart — paste the new one. |
+| Messages don't arrive in the CRM | Check Meta's webhook Callback URL and Verify token match the Connect page, and that **messages** is subscribed. On a computer, open Connect: it should say Meta has the current address — if not, press Update now (the message there says why Meta refused it). |
 | Bot doesn't reply | Settings → General: bot on; the chat isn't paused (press Resume bot); the customer hasn't opted out. |
 | Can't message a customer | More than 24 hours since their last message: send an approved template (Templates). |
 | Free Render copy lost its data | Expected on the free plan after sleep, restart or update; restore your latest backup (Settings → Backup & restore, or Accounts → Server backup) or move to Starter. |

@@ -14,7 +14,22 @@ module.exports = {
     connected: ws.connected(),
     tunnel: tunnel.info(),
     public_url: baseUrl(req),
+    webhook_auto: require('../../whatsapp/webhook-address').status(ws),
   }),
+
+  // On your own computer: tell Meta this computer's current address now (it is also done on every start)
+  'POST webhook_sync': async ({ ws, body }) => {
+    const W = require('../../whatsapp/webhook-address');
+    if ('auto' in body) ws.set('webhook_auto', body.auto ? '1' : '0');
+    if (body.auto === false) return { ok: true, webhook_auto: W.status(ws) };
+    if (!W.current())
+      fail('This only works while the app runs on your computer with the internet tunnel (Setup.command).');
+    if (!ws.connected()) fail('Connect your WhatsApp number first.');
+    const done = await W.syncOne(ws);
+    if (!done)
+      fail('Meta did not accept the address yet: ' + (ws.get('webhook_sync_error') || 'please try again in a minute'));
+    return { ok: true, webhook_auto: W.status(ws) };
+  },
 
   'POST settings_save': ({ ws, acc, body }) => {
     const CONNECTION = [
@@ -60,6 +75,9 @@ module.exports = {
         ws.set('business_name', info.verified_name);
       require('../../whatsapp/profile')
         .refresh(ws)
+        .catch(() => {});
+      require('../../whatsapp/webhook-address') // running on a computer: point Meta at it straight away
+        .syncOne(ws)
         .catch(() => {});
       return { ok: true, info };
     } catch (e) {
@@ -131,6 +149,9 @@ module.exports = {
         }
       }
     }
+    require('../../whatsapp/webhook-address')
+      .syncOne(ws)
+      .catch(() => {});
     return { ok: true, info, coexistence: coex, sync };
   },
 

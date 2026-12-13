@@ -131,6 +131,9 @@ const exchangeCode = (appId, appSecret, code) =>
   );
 /** Ask Meta to send this WhatsApp Business account's webhooks to our app. */
 const subscribeApp = (wabaId, token) => rawGraph('POST', `${wabaId}/subscribed_apps`, token);
+/** Send this WhatsApp Business account's webhooks to another address (e.g. this computer's tunnel). */
+const setCallback = (wabaId, token, url, verifyToken) =>
+  rawGraph('POST', `${wabaId}/subscribed_apps`, token, { override_callback_uri: url, verify_token: verifyToken });
 /** Register a brand-new Cloud API number (not used for coexistence numbers). */
 const registerNumber = (phoneId, token, pin) =>
   rawGraph('POST', `${phoneId}/register`, token, { messaging_product: 'whatsapp', pin });
@@ -232,6 +235,7 @@ module.exports = {
   phoneInfo,
   exchangeCode,
   subscribeApp,
+  setCallback,
   registerNumber,
   requestSync,
 };

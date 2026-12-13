@@ -17,7 +17,7 @@ views.connect = async () => {
     <p class="muted" style="margin-top:6px">In Meta: your app → <b>WhatsApp → Configuration → Webhook → Edit</b>. Paste both, click <b>Verify and save</b>, then subscribe to the <b>messages</b> field.</p>
     <label class="field"><span>Callback URL</span><div class="copy"><input readonly value="${esc(r.webhook_url)}" id="whUrl"><button type="button" class="btn" data-copy="whUrl">${ic('copy', 'sm')}<span class="hide-sm">Copy</span></button></div></label>
     <label class="field"><span>Verify token</span><div class="copy"><input readonly value="${esc(s.verify_token)}" id="whTok"><button type="button" class="btn" data-copy="whTok">${ic('copy', 'sm')}<span class="hide-sm">Copy</span></button></div></label>
-    ${r.tunnel && r.tunnel.url ? `<div class="note">${ic('check', 'sm')}<span>Your computer is online at <b>${esc(r.tunnel.url)}</b> through a secure tunnel. Open that address on your phone from anywhere. It changes when you restart the app — if it does, paste the new Callback URL in Meta.</span></div>` : ''}
+    ${r.tunnel && r.tunnel.url ? autoAddress(r) : ''}
     ${r.tunnel && r.tunnel.status === 'starting' ? `<div class="note">${ic('refresh', 'sm')}<span>Opening the internet tunnel… refresh this page in a few seconds.</span></div>` : ''}
     ${
       isLocal
@@ -118,6 +118,18 @@ views.connect = async () => {
   if ($('.tabs [data-tab=status]')) showTab('status');
   else if ($('.tabs [data-tab=m1]')) showTab('m1');
   $$('[data-next]').forEach((b) => (b.onclick = () => showTab(b.dataset.next)));
+  // automatic webhook address (app running on this computer with the tunnel)
+  const syncNow = async (body) => {
+    try {
+      await api('webhook_sync', { body });
+      toast(body.auto === false ? 'Automatic address update is off' : 'Meta has the new address ✅');
+    } catch (e) {
+      fail(e);
+    }
+    views.connect();
+  };
+  if ($('#whAuto')) $('#whAuto').onchange = (e) => syncNow({ auto: e.target.checked });
+  if ($('#whSync')) $('#whSync').onclick = () => syncNow({});
   $$('[data-copy]').forEach(
     (b) =>
       (b.onclick = () => {
@@ -224,4 +236,24 @@ async function drawBizProfile(refresh = false) {
     drawBizAvatar();
     toast('Profile updated from WhatsApp');
   };
+}
+
+// The tunnel's address changes on every start; the app tells Meta the new one by itself.
+function autoAddress(r) {
+  const w = r.webhook_auto || {};
+  const when = w.synced_at ? `${fmtDay(w.synced_at)} ${fmtTime(w.synced_at)}` : '';
+  let state;
+  if (!r.connected) state = `Once your number is connected, the app tells Meta this address by itself.`;
+  else if (!w.auto)
+    state = `Automatic update is off — after each restart, paste the new Callback URL in Meta yourself.`;
+  else if (w.up_to_date)
+    state = `✅ Meta has this address (updated ${esc(when)}) — it's updated by itself every time the app starts.`;
+  else if (w.error)
+    state = `⚠️ Meta didn't accept the address yet: ${esc(w.error)}. The app keeps trying; or press <b>Update now</b>.`;
+  else state = 'Updating the address in Meta…';
+  return `<div class="note ${w.error && !w.up_to_date && w.auto && r.connected ? 'warn' : ''}">${ic('check', 'sm')}<span>Your computer is online at <b>${esc(r.tunnel.url)}</b> through a secure tunnel — open it on your phone from anywhere. The address changes on every start. ${state}</span></div>
+    <div class="row wrap" style="gap:10px;margin-top:10px">
+      <label class="switch"><input type="checkbox" id="whAuto" ${w.auto ? 'checked' : ''}><span>Update Meta's webhook address automatically</span></label>
+      ${r.connected && w.auto ? `<button type="button" class="btn sm" id="whSync">${ic('refresh', 'sm')} Update now</button>` : ''}
+    </div>`;
 }
