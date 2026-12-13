@@ -23,7 +23,12 @@ const { L, V, S } = require('./replies');
 const services = require('./services');
 const appt = require('./appointments');
 // Workflows: loaded late (they use this file too); the offline demo has none
-const NO_WORKFLOWS = { startByKeyword: async () => false, snapshot: () => null, changed: () => {} };
+const NO_WORKFLOWS = {
+  startByKeyword: async () => false,
+  takeReply: async () => false,
+  snapshot: () => null,
+  changed: () => {},
+};
 const workflows = () => {
   try {
     return require('../automation/workflows');
@@ -179,6 +184,13 @@ function caption(p) {
   return l.join('\n');
 }
 
+// ---------- products and services ----------
+// business_type: shop (products) | services (clinic, salon…) | both (e.g. a salon that also sells products)
+const isServiceItem = (c, p) => Boolean(c._svc || (c._both && p && p.kind === 'service'));
+const Lsvc = (c) => L({ _lang: c._lang, _svc: true }); // service wording in the customer's language
+const sellable = (ws, c, kind) =>
+  ws.products.filter((x) => x.active && (!c._both || !kind || (x.kind === 'service') === (kind === 'service')));
+
 // ---------- building blocks ----------
 async function sendProduct(ws, c, id, { intro = true } = {}) {
   const p = ws.products.find((x) => x.id === Number(id) && x.active);
@@ -205,14 +217,15 @@ async function sendProduct(ws, c, id, { intro = true } = {}) {
       filename: p.name + (p.document_file.match(/\.\w+$/) || [''])[0],
     });
   offer(ws, c, p);
+  const W = isServiceItem(c, p) && !c._svc ? Lsvc(c) : L(c); // "Book now" for a service, "Order now" for a product
   await say(
     ws,
     c,
     {
       type: 'buttons',
-      text: L(c).want_order,
+      text: W.want_order,
       buttons: [
-        { id: `order:${p.id}`, title: L(c).b_order },
+        { id: `order:${p.id}`, title: W.b_order },
         { id: 'menu', title: L(c).b_more },
         { id: 'agent', title: L(c).b_agent },
       ],
@@ -244,12 +257,25 @@ async function sendMenu(ws, c, page = 1, intro) {
     return r;
   });
   if (all.length > page * per) rows.push({ id: `menu:${page + 1}`, title: L(c).more_rows });
+  let sections = [{ title: L(c).list_section || 'Products', rows }];
+  if (c._both) {
+    // products and services in their own sections of the same list
+    const kindOf = (r) => (all.find((p) => `p:${p.id}` === r.id) || {}).kind === 'service';
+    const prods = rows.filter((r) => r.id.startsWith('p:') && !kindOf(r));
+    const svcs = rows.filter((r) => r.id.startsWith('p:') && kindOf(r));
+    const more = rows.filter((r) => !r.id.startsWith('p:'));
+    sections = [
+      prods.length && { title: L(c).list_section || 'Products', rows: prods },
+      svcs.length && { title: Lsvc(c).list_section || 'Services', rows: svcs },
+      more.length && { title: '…', rows: more },
+    ].filter(Boolean);
+  }
   await say(ws, c, {
     type: 'list',
     header: S(ws, c, 'menu_header'),
     body: intro || S(ws, c, 'menu_body'),
     button: L(c).list_button,
-    sections: [{ title: L(c).list_section || 'Products', rows }],
+    sections,
   });
 }
 
@@ -275,7 +301,7 @@ function addTag(ws, c, tag) {
 
 async function order(ws, c, id) {
   const p = ws.products.find((x) => x.id === Number(id));
-  if (c._svc) return startBooking(ws, c, p || null);
+  if (c._svc || isServiceItem(c, p)) return startBooking(ws, c, p || null);
   c.stage = 'hot lead';
   c.offer_product = null;
   if (p) addTag(ws, c, 'wants: ' + p.name);
@@ -293,7 +319,8 @@ const openBooking = (c) => (c.booking && Date.now() - Date.parse(c.booking.at) <
 
 /** "I want to book…": which service → which day/time → free slot → noted (or confirmed). */
 async function startBooking(ws, c, p, raw = '') {
-  const active = ws.products.filter((x) => x.active);
+  const active = sellable(ws, c, 'service');
+  if (p && c._both && p.kind !== 'service') p = null; // a product can't be booked
   if (!p && active.length === 1) p = active[0];
   c.booking = {
     service: p ? p.id : null,
@@ -311,12 +338,17 @@ async function startBooking(ws, c, p, raw = '') {
       button: L(c).choose,
       sections: [
         {
-          title: L(c).list_section || 'Services',
-          rows: (recentChoices(ws, c).length > 1 ? recentChoices(ws, c) : active).slice(0, 10).map((x) => ({
-            id: `book:${x.id}`,
-            title: x.name.slice(0, 24),
-            ...(x.price ? { description: String(x.price).slice(0, 72) } : {}),
-          })),
+          title: (c._both ? Lsvc(c) : L(c)).list_section || 'Services',
+          rows: (recentChoices(ws, c).filter((x) => active.includes(x)).length > 1
+            ? recentChoices(ws, c).filter((x) => active.includes(x))
+            : active
+          )
+            .slice(0, 10)
+            .map((x) => ({
+              id: `book:${x.id}`,
+              title: x.name.slice(0, 24),
+              ...(x.price ? { description: String(x.price).slice(0, 72) } : {}),
+            })),
         },
       ],
     });
@@ -570,6 +602,8 @@ const aiMode = (ws) => (ai.enabled(ws) ? ws.get('ai_mode') : 'off');
 async function converse(ws, c, raw, button, first) {
   const a = nlu.analyse(raw);
   c._svc = ws.get('business_type') === 'services';
+  c._both = ws.get('business_type') === 'both';
+  c._book = c._svc || c._both; // appointments possible
   c._lang = languages.choose(ws, c, raw, button);
   if (c.lang !== c._lang) {
     c.lang = c._lang;
@@ -592,6 +626,8 @@ async function converse(ws, c, raw, button, first) {
     }
     return;
   }
+  // A flow asked this customer a question ("Wait for the answer"): their answer goes to the flow
+  if (await workflows().takeReply(ws, c, raw, button)) return;
   // 2. A person has taken over this chat (or just replied from the phone). A tap on a workflow's own
   //    button (e.g. a review "😍 Loved it") still gets its reply; typed messages are left to your team.
   if ((c.bot_paused || (c.paused_until && Date.now() < Date.parse(c.paused_until))) && button)
@@ -648,12 +684,12 @@ async function converse(ws, c, raw, button, first) {
   }
 
   // Service businesses: an urgent / emergency message goes straight to the team
-  if (c._svc && has('urgent')) {
+  if (c._book && has('urgent')) {
     addTag(ws, c, 'urgent');
     return handoff(ws, c, L(c).urgent, 'Urgent: ' + raw.slice(0, 80));
   }
   // An appointment request in progress: this message is probably the day / time (or the service)
-  const bk = c._svc && a.text ? openBooking(c) : null;
+  const bk = c._book && a.text ? openBooking(c) : null;
   if (bk) {
     if (has('no') && !services.hasWhen(raw)) {
       c.booking = null;
@@ -719,7 +755,13 @@ async function converse(ws, c, raw, button, first) {
   if (gcustom) return sendAnswer(ws, c, gcustom);
 
   // Service businesses: "book an appointment (for Saturday)" → start the appointment request
-  if (c._svc && has('order') && !a.intents.some((i) => ['price', 'stock'].includes(i)))
+  if (
+    c._book &&
+    has('order') &&
+    !a.intents.some((i) => ['price', 'stock'].includes(i)) &&
+    // products and services: "book an appointment" books; "I want to order the saree" orders
+    (c._svc || services.BOOK_RE.test(raw) || (mentioned ? mentioned.kind === 'service' : ctx && ctx.kind === 'service'))
+  )
     return startBooking(ws, c, mentioned || ctx || null, raw);
 
   // 7. Questions about a product: price, size, colour, stock, photos, order, delivery…

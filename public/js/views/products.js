@@ -17,10 +17,11 @@ function productGaps(p) {
 views.products = async () => {
   $('#view').innerHTML = page(
     pageHead(
-      PS('Products', 'Services'),
-      PS(
+      PSB('Products', 'Services', 'Products & services'),
+      PSB(
         'What the bot sends when a customer asks: photo, price, details, your voice note and order buttons.',
         'Your treatments and services with their fees. The bot answers questions about them and takes appointment requests.',
+        'What you sell and what you offer. Products get “Order now”; services get “Book now” and appointment slots.',
       ),
       isAgent()
         ? ''
@@ -28,7 +29,7 @@ views.products = async () => {
     ),
     `${tabBar(
       [
-        ['list', 'bag', PS('Products', 'Services')],
+        ['list', 'bag', PSB('Products', 'Services', 'Products & services')],
         ['catalog', 'grid', 'WhatsApp Catalog'],
       ],
       productsTab,
@@ -108,7 +109,7 @@ views.products = async () => {
           return `
       <div class="pcard ${p.active ? '' : 'off'}">
         <div class="pimg" style="${p.image_file ? `background-image:url('${media(p.image_file)}')` : ''}">${p.image_file ? '' : ic('image', 'xl')}
-          <div class="pflags">${p.active ? '' : '<span class="pill gray">Hidden</span>'}${p.retailer_id ? `<span class="pill blue">${ic('grid')}Catalog</span>` : ''}${p.in_stock === false ? '<span class="pill red">Out of stock</span>' : ''}</div></div>
+          <div class="pflags">${isBoth() ? (p.kind === 'service' ? `<span class="pill violet">${ic('calendar')}Service</span>` : `<span class="pill">${ic('bag')}Product</span>`) : ''}${p.active ? '' : '<span class="pill gray">Hidden</span>'}${p.retailer_id ? `<span class="pill blue">${ic('grid')}Catalog</span>` : ''}${p.in_stock === false ? '<span class="pill red">Out of stock</span>' : ''}</div></div>
         <div class="pbody">
           <div class="prow"><div class="pname grow">${esc(p.name)}</div>${p.price ? `<div class="price">${esc(p.price)}</div>` : ''}</div>
           ${p.description ? `<div class="pdesc">${esc(p.description)}</div>` : ''}
@@ -349,6 +350,13 @@ function productModal(p) {
     )}
     <form id="pForm" novalidate>
       <div data-panel="details">
+        ${
+          isBoth()
+            ? `<div class="field"><span>This is a</span><div class="radio-cards two">
+                <label class="radio-card"><input type="radio" name="kind" value="product" ${p.kind !== 'service' ? 'checked' : ''}><span><b>${ic('bag', 'sm')} Product</b><small>Customers order it (“Order now”)</small></span></label>
+                <label class="radio-card"><input type="radio" name="kind" value="service" ${p.kind === 'service' ? 'checked' : ''}><span><b>${ic('calendar', 'sm')} Service</b><small>Customers book a time (“Book now”)</small></span></label></div></div>`
+            : ''
+        }
         <div class="grid2">
           <label class="field"><span>Name</span><input name="name" required value="${esc(p.name || '')}" placeholder="${PS('e.g. Kasavu Saree', 'e.g. Back & Neck Pain Therapy')}">${hint('Shown in the product list and in bold on the photo caption.')}</label>
           <label class="field"><span>${PS('Price', 'Fee')}</span><input name="price" value="${esc(p.price || '')}" placeholder="${PS('e.g. ₹2,499', 'e.g. ₹800 per session')}">${hint('Exactly as customers should see it. Leave empty if it varies.')}</label>
@@ -443,6 +451,7 @@ function productModal(p) {
     const body = { id: p.id, active: Boolean(fd.get('active')) };
     for (const k of ['name', 'price', 'sku', 'link', 'description', 'keywords', 'sort', 'retailer_id'])
       body[k] = fd.get(k);
+    if (isBoth()) body.kind = fd.get('kind') === 'service' ? 'service' : 'product';
     for (const k of ['image', 'audio', 'video', 'document']) body[k + '_file'] = files[k];
     body.answers = answers.filter(answerFilled);
     try {

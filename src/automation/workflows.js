@@ -154,6 +154,7 @@ function start(ws, wf, c, ctx = {}, at = Date.now()) {
     wf: wf.id,
     contact_id: c.id,
     step: 0,
+    ...(wf.graph ? { node: firstNode(wf) } : {}),
     status: 'waiting',
     started_at: nowIso(),
     next_at: new Date(at).toISOString(),
@@ -187,7 +188,7 @@ function onEvent(ws, event, data = {}) {
           r.ctx.replied = true;
           const wf = flows(ws).find((w) => w.id === r.wf);
           // (the message that started a run is handled before the run exists, so any message here is a reply)
-          if (wf && wf.stop_on_reply) {
+          if (wf && wf.stop_on_reply && !r.await) {
             finish(ws, r, 'stopped', 'The customer replied');
             changed = true;
           }
@@ -291,7 +292,8 @@ function fillText(ws, c, r, text) {
     .fill(ws, text, c, vars(ws, r))
     .replace(/\{\{\s*review_link\s*\}\}/gi, link)
     .replace(/\{\{\s*service\s*\}\}/gi, r.ctx.service || '')
-    .replace(/\{\{\s*order\s*\}\}/gi, r.ctx.order || '');
+    .replace(/\{\{\s*order\s*\}\}/gi, r.ctx.order || '')
+    .replace(/\{\{\s*answer\s*\}\}/gi, r.ctx.answer || '');
 }
 
 /** Run steps until a wait, the end, or a stop. */
@@ -303,6 +305,19 @@ async function advance(ws, r, { simulate = false } = {}) {
   if (!simulate && c.opted_out) return finish(ws, r, 'stopped', 'The customer opted out');
   r.status = 'running';
   const before = snapshot(c);
+  if (wf.graph) {
+    try {
+      return await advanceGraph(ws, wf, r, c, simulate);
+    } catch (e) {
+      note(r, '⚠️ ' + e.message);
+      return finish(ws, r, 'failed');
+    } finally {
+      if (!simulate) {
+        changed(ws, c, before, wf.id);
+        ws.save('contacts');
+      }
+    }
+  }
   try {
     for (let guard = 0; r.step < (wf.steps || []).length && guard < MAX_STEPS; guard++) {
       const s = wf.steps[r.step];
@@ -344,6 +359,126 @@ async function advance(ws, r, { simulate = false } = {}) {
     }
   }
 }
+// ---------- flow designer workflows (nodes + connections) ----------
+// Ports: most nodes "next"; condition "yes"/"no"; reply "o0".."o9", "other", "timeout"; split "a"/"b".
+const NODE_TYPES = [...STEP_TYPES, 'reply', 'split'];
+const nodeOf = (wf, id) => (wf.graph.nodes || []).find((n) => n.id === id) || null;
+const nextOf = (wf, id, port = 'next') => {
+  const e = (wf.graph.edges || []).find((x) => x.from === id && (x.port || 'next') === port);
+  return e ? e.to : null;
+};
+const firstNode = (wf) => {
+  const t = (wf.graph.nodes || []).find((n) => n.type === 'trigger');
+  return t ? nextOf(wf, t.id) : null;
+};
+function portsOf(n) {
+  if (n.type === 'stop') return [];
+  if (n.type === 'condition') return ['yes', 'no'];
+  if (n.type === 'split') return ['a', 'b'];
+  if (n.type === 'reply') return [...(n.options || []).map((_, i) => 'o' + i), 'other', 'timeout'];
+  return ['next'];
+}
+const replyMs = (n) => waitMs({ amount: n.amount ?? 24, unit: n.unit || 'hours' }) || 86400000 / SCALE;
+
+async function advanceGraph(ws, wf, r, c, simulate) {
+  // an answer we were waiting for never came: follow "no answer in time"
+  if (r.await && !simulate) {
+    const n = nodeOf(wf, r.await);
+    r.await = null;
+    note(r, 'No answer in time');
+    r.node = n ? nextOf(wf, n.id, 'timeout') : null;
+  }
+  for (let guard = 0; guard < 80; guard++) {
+    const n = r.node ? nodeOf(wf, r.node) : null;
+    if (!n) return finish(ws, r, 'done');
+    if (n.type === 'wait') {
+      r.node = nextOf(wf, n.id);
+      if (simulate) {
+        note(r, `⏳ Waits ${waitText(n)}`);
+        continue;
+      }
+      let t = Date.now() + waitMs(n);
+      if (n.at && SCALE === 1) t = nextAt(ws, t, n.at);
+      r.next_at = new Date(t).toISOString();
+      r.status = 'waiting';
+      note(r, `Waiting until ${r.next_at}`);
+      return;
+    }
+    if (n.type === 'reply') {
+      const opts = (n.options || []).map((o) => o.label).filter(Boolean);
+      if (simulate) {
+        // the test follows the first answer that leads somewhere
+        const i = (n.options || []).findIndex((_, k) => nextOf(wf, n.id, 'o' + k));
+        note(
+          r,
+          `💬 Waits for the answer (${opts.join(' / ') || 'any'}) — test follows “${i >= 0 ? n.options[i].label : 'no answer in time'}”`,
+        );
+        r.node = i >= 0 ? nextOf(wf, n.id, 'o' + i) : nextOf(wf, n.id, 'timeout');
+        continue;
+      }
+      r.await = n.id;
+      r.status = 'waiting';
+      r.next_at = new Date(Date.now() + replyMs(n)).toISOString();
+      note(r, `Waiting for the answer (${opts.join(' / ') || 'any answer'})`);
+      return;
+    }
+    if (n.type === 'condition') {
+      const ok = check(ws, c, r, n) !== Boolean(n.negate);
+      note(r, `${ok ? '✓' : '✗'} ${condText(n)}`);
+      r.node = nextOf(wf, n.id, ok ? 'yes' : 'no');
+      continue;
+    }
+    if (n.type === 'split') {
+      const a = Math.random() * 100 < (Number(n.percent) || 50);
+      note(r, `A/B split → ${a ? 'A' : 'B'}`);
+      r.ctx.variant = a ? 'A' : 'B';
+      r.node = nextOf(wf, n.id, a ? 'a' : 'b');
+      continue;
+    }
+    // quiet hours — but someone chatting right now always gets an answer
+    if (SEND_TYPES.has(n.type) && !simulate && Date.now() - Date.parse(c.last_inbound_at || 0) > 30 * 60000) {
+      const ok = afterQuiet(ws, Date.now());
+      if (ok > Date.now() + 1000) {
+        r.next_at = new Date(ok).toISOString();
+        r.status = 'waiting';
+        note(r, 'Quiet hours — sending later');
+        return;
+      }
+    }
+    const res = await doStep(ws, wf, r, c, n, simulate);
+    if (res === 'stop' || n.type === 'stop') return finish(ws, r, 'stopped', r._why || 'Stop step');
+    r.node = nextOf(wf, n.id);
+  }
+  finish(ws, r, 'failed', 'Too many steps in a row — check the flow for a loop');
+}
+
+/** The customer answered a "Wait for the answer" node: follow the matching branch. */
+async function takeReply(ws, c, text, button) {
+  if (!c || c.sim) return false;
+  const r = runsOf(ws).find((x) => x.contact_id === c.id && x.status === 'waiting' && x.await);
+  if (!r) return false;
+  const wf = flows(ws).find((w) => w.id === r.wf);
+  const n = wf && wf.graph && nodeOf(wf, r.await);
+  if (!n) return false;
+  let port = null;
+  (n.options || []).some((o, i) => {
+    const words = [o.label, o.match].filter(Boolean).join(',');
+    if (keywordHit(words, text, button)) return (port = 'o' + i);
+    return false;
+  });
+  if (!port && nextOf(wf, n.id, 'other')) port = 'other';
+  if (!port) return false; // not an answer to our question: the bot answers as usual, we keep waiting
+  r.await = null;
+  r.ctx.replied = true;
+  r.ctx.answer = String((button && text) || text || '').slice(0, 200);
+  note(r, `Answer: “${r.ctx.answer}”`);
+  r.node = nextOf(wf, n.id, port);
+  r.next_at = nowIso();
+  await advance(ws, r);
+  saveRuns(ws);
+  return true;
+}
+
 const waitText = (s) => `${Number(s.amount) || 0} ${s.unit || 'minutes'}${s.at ? `, then at ${s.at}` : ''}`;
 
 async function send(ws, c, r, spec, simulate) {
@@ -530,6 +665,7 @@ async function runInline(ws, wf, c, { simulate = true } = {}) {
     _contact: c,
     contact_id: c.id,
     step: 0,
+    ...(wf.graph ? { node: firstNode(wf) } : {}),
     status: 'running',
     started_at: nowIso(),
     ctx: { since: nowIso(), service: 'Back Pain Therapy', when: 'Mon, 14 Dec, 10:00 am', order: '1 × Silk Saree' },
@@ -698,7 +834,7 @@ function clean(body, ws) {
   };
   if (trigger.type === 'keyword' && !trigger.value.trim()) throw new Error('Add the words that start it');
   if (trigger.type === 'schedule' && !trigger.at) throw new Error('Choose the date and time to send');
-  const steps = (Array.isArray(body.steps) ? body.steps : []).slice(0, MAX_STEPS).map((x) => {
+  const cleanStep = (x) => {
     if (!STEP_TYPES.includes(x.type)) throw new Error('Unknown step');
     const o = { type: x.type };
     for (const k of [
@@ -724,8 +860,16 @@ function clean(body, ws) {
     if (Array.isArray(x.buttons))
       o.buttons = x.buttons.slice(0, 3).map((b) => ({ title: s(b && b.title, 20), id: s(b && b.id, 100) }));
     return o;
-  });
-  if (!steps.length) throw new Error('Add at least one step');
+  };
+  let graph = null;
+  let steps;
+  if (body.graph) {
+    graph = cleanGraph(body.graph, cleanStep, s);
+    steps = linearView(graph);
+  } else {
+    steps = (Array.isArray(body.steps) ? body.steps : []).slice(0, MAX_STEPS).map(cleanStep);
+    if (!steps.length) throw new Error('Add at least one step');
+  }
   const a = body.audience || {};
   return {
     name: s(body.name, 80).trim() || 'Workflow',
@@ -741,8 +885,67 @@ function clean(body, ws) {
     stop_on_reply: Boolean(body.stop_on_reply),
     once: Boolean(body.once),
     steps,
+    ...(graph ? { graph, mode: 'graph' } : { graph: undefined, mode: undefined }),
     category: s(body.category, 40),
   };
+}
+
+function cleanGraph(g, cleanStep, s) {
+  const nodes = (Array.isArray(g.nodes) ? g.nodes : []).slice(0, 80).map((x) => {
+    const id = String(x.id || '');
+    if (!/^[\w-]{1,24}$/.test(id)) throw new Error('Bad node id');
+    const pos = { x: Math.round(Number(x.x) || 0), y: Math.round(Number(x.y) || 0) };
+    if (x.type === 'trigger') return { id, type: 'trigger', ...pos };
+    if (x.type === 'reply') {
+      const options = (Array.isArray(x.options) ? x.options : [])
+        .slice(0, 10)
+        .map((o) => ({ label: s(o && o.label, 40).trim(), match: s(o && o.match, 300) }));
+      return {
+        id,
+        type: 'reply',
+        ...pos,
+        options,
+        amount: Math.max(1, Math.min(10000, Number(x.amount) || 24)),
+        unit: ['minutes', 'hours', 'days'].includes(x.unit) ? x.unit : 'hours',
+      };
+    }
+    if (x.type === 'split')
+      return { id, type: 'split', ...pos, percent: Math.max(1, Math.min(99, Number(x.percent) || 50)) };
+    return { id, ...pos, ...cleanStep(x) };
+  });
+  const ids = new Set(nodes.map((n) => n.id));
+  if (ids.size !== nodes.length) throw new Error('Two nodes have the same id');
+  if (nodes.filter((n) => n.type === 'trigger').length !== 1) throw new Error('A flow needs exactly one start');
+  const edges = [];
+  const used = new Set();
+  for (const e of Array.isArray(g.edges) ? g.edges : []) {
+    const from = nodes.find((n) => n.id === e.from);
+    const port = String(e.port || 'next');
+    if (!from || !ids.has(e.to) || e.to === e.from) continue;
+    if (!(from.type === 'trigger' ? ['next'] : portsOf(from)).includes(port)) continue;
+    if (used.has(from.id + ':' + port)) continue; // one connection per output
+    used.add(from.id + ':' + port);
+    edges.push({ from: from.id, port, to: e.to });
+  }
+  const graph = { nodes, edges };
+  if (!firstNode({ graph })) throw new Error('Connect the start to a first step');
+  return graph;
+}
+/** The main path (first outputs) as a step list — for the cards, checks and the list view. */
+function linearView(graph) {
+  const wf = { graph };
+  const out = [];
+  let id = firstNode(wf);
+  const seen = new Set();
+  while (id && !seen.has(id) && out.length < 12) {
+    seen.add(id);
+    const n = nodeOf(wf, id);
+    if (!n) break;
+    const { x, y, id: _i, ...step } = n;
+    out.push(step);
+    id = nextOf(wf, id, portsOf(n)[0] || 'next');
+  }
+  return out;
 }
 
 module.exports = {
@@ -755,6 +958,8 @@ module.exports = {
   start,
   onEvent,
   startByKeyword,
+  takeReply,
+  NODE_TYPES,
   snapshot,
   changed,
   test,

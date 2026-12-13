@@ -56,6 +56,8 @@ const WF_STEPS = {
   notify: ['bell', 'Alert your team'],
   webhook: ['webhook', 'Send to connected apps'],
   stop: ['stop', 'Stop here'],
+  reply: ['chat', 'Wait for the answer'],
+  split: ['flow', 'A/B split'],
 };
 const WF_SEND = ['text', 'buttons', 'image', 'video', 'document', 'audio'];
 VARS.workflow = [
@@ -136,7 +138,7 @@ function drawWorkflows(root) {
       <div class="wf-top"><div class="wf-ico">${ic(WF_TRIGGER_ICON[w.trigger.type] || 'zap')}</div>
         <div class="grow" style="min-width:0"><b class="truncate" style="display:block">${esc(w.name)}</b><span class="muted small">${esc(wfTriggerText(w.trigger))}</span></div>
         <label class="switch" title="On / off"><input type="checkbox" data-tg ${w.active ? 'checked' : ''}><span></span></label></div>
-      <div class="wf-chips">${w.steps.map(wfStepChip).join(`<span class="wf-arrow">→</span>`)}</div>
+      <div class="wf-chips">${w.mode === 'graph' ? `<span class="wf-chip flow">${ic('flow', 'xs')}<span>Flow · ${w.graph.nodes.length - 1} boxes</span></span>` : ''}${w.steps.map(wfStepChip).join(`<span class="wf-arrow">→</span>`)}</div>
       ${w.needs_template ? `<div class="wf-warn">${ic('alert', 'xs')} Add an approved template so it also reaches customers who haven't written in the last 24 hours</div>` : ''}
       ${w.description ? `<p class="muted small" style="margin:6px 0 0">${esc(w.description)}</p>` : ''}
       <div class="wf-foot"><span class="muted small grow">${w.stats.started} started · ${w.stats.sent} sent${w.running ? ` · <b>${w.running} in progress</b>` : ''}</span>
@@ -177,15 +179,28 @@ function drawWorkflows(root) {
     stop_on_reply: true,
     once: true,
   });
-  $('#wfNew', root).onclick = () => wfEditor(fresh(), root);
-  if ($('#wfNew2', root)) $('#wfNew2', root).onclick = () => wfEditor(fresh(), root);
+  const chooser = () => {
+    const s = modal({
+      title: 'New workflow',
+      body: `<div class="wf-cats" style="grid-template-columns:1fr 1fr">
+        <button class="wf-pick" id="pkList"><span>${ic('list')}<b>Step list</b><small>Simple: one step after another. Quick for follow-ups and reminders.</small></span></button>
+        <button class="wf-pick" id="pkFlow"><span>${ic('flow')}<b>Flow designer</b><small>Drag and drop boxes and connect them — with branches (yes / no, which button was tapped) and A/B tests.</small></span></button></div>`,
+    });
+    $('#pkList', s).onclick = () => (closeModal(), wfEditor(fresh(), root));
+    $('#pkFlow', s).onclick = () => (
+      closeModal(), flowDesigner({ ...fresh(), trigger: { type: 'keyword', value: '' }, steps: [] }, root)
+    );
+  };
+  $('#wfNew', root).onclick = chooser;
+  if ($('#wfNew2', root)) $('#wfNew2', root).onclick = chooser;
   $('#wfBuild', root).onclick = () => wfBuilder(root);
   if ($('#wfBuild2', root)) $('#wfBuild2', root).onclick = () => wfBuilder(root);
   $('#wfSet', root).onclick = () => wfSettings(root);
   $('#wfAllHist', root).onclick = () => wfHistory(null);
   $$('.wf-card', root).forEach((el) => {
     const w = list.find((x) => x.id === Number(el.dataset.id));
-    $('[data-edit]', el).onclick = () => wfEditor(JSON.parse(JSON.stringify(w)), root);
+    $('[data-edit]', el).onclick = () =>
+      w.mode === 'graph' ? flowDesigner(w, root) : wfEditor(JSON.parse(JSON.stringify(w)), root);
     $('[data-test]', el).onclick = () => wfTest(w);
     $('[data-hist]', el).onclick = () => wfHistory(w);
     $('[data-tg]', el).onchange = async (e) => {
@@ -271,7 +286,7 @@ async function wfEditor(w, root) {
         <label class="switch"><input type="checkbox" id="wOnce" ${w.once ? 'checked' : ''}><span>Only once per customer</span></label>
         <label class="switch"><input type="checkbox" id="wOn" ${w.active ? 'checked' : ''}><span>Workflow is on</span></label></div>
       <p class="err" id="wErr"></p>`,
-    foot: `<button class="btn" id="wTest">${ic('play', 'sm')} Test</button><span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="wSave">${ic('check', 'sm')} Save</button>`,
+    foot: `<button class="btn" id="wTest">${ic('play', 'sm')} Test</button><button class="btn" id="wFlow" title="Open this workflow in the drag-and-drop designer to add branches">${ic('flow', 'sm')}<span class="hide-sm">Flow designer</span></button><span class="grow"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="wSave">${ic('check', 'sm')} Save</button>`,
   });
 
   const trigX = () => {
@@ -317,74 +332,12 @@ async function wfEditor(w, root) {
       })
       .catch(() => (wfTeam = []));
 
-  const tplPick = (st, key = 'template') => {
-    const opts = (wfTemplates || [])
-      .map(
-        (t) =>
-          `<option value="${esc(t.name)}" data-lang="${esc(t.language)}" ${t.name === st[key] ? 'selected' : ''}>${esc(t.name)} · ${esc(t.language)}</option>`,
-      )
-      .join('');
-    return (wfTemplates || []).length
-      ? `<select data-k="${key}"><option value="">${key === 'template' && st.type !== 'template' ? 'Skip the message' : 'Choose…'}</option>${opts}</select>`
-      : `<input data-k="${key}" value="${esc(st[key] || '')}" placeholder="Template name, e.g. appointment_reminder">`;
-  };
-  const tplExtra = (st) =>
-    `<div class="grid2" style="margin-top:6px"><input data-k="template_lang" value="${esc(st.template_lang || '')}" placeholder="Language code, e.g. en_US"><input data-k="template_params" value="${esc(st.template_params || '')}" placeholder="Values {{1}}|{{2}}… e.g. {{name}}|{{when}}"></div>`;
-  const accept = {
-    image: 'image/jpeg,image/png',
-    video: 'video/mp4,video/3gpp',
-    document: '.pdf,.doc,.docx,.xls,.xlsx,.txt',
-    audio: 'audio/*',
-  };
-  const prods = typeof products !== 'undefined' && Array.isArray(products) ? products : [];
-
   const draw = () => {
     $('#wSteps', s).innerHTML =
       steps
         .map((st, i) => {
           const [icon, label] = WF_STEPS[st.type] || ['zap', st.type];
-          let f = '';
-          if (st.type === 'text')
-            f = `<textarea data-k="text" rows="3" placeholder="Message — use --- on its own line between versions to vary it">${esc(st.text || '')}</textarea>${varBar('workflow')}`;
-          if (st.type === 'buttons')
-            f = `<textarea data-k="text" rows="2" placeholder="Message text">${esc(st.text || '')}</textarea>${varBar('workflow')}
-              ${[0, 1, 2].map((j) => `<div class="row" style="margin-top:6px"><input data-b="${j}" data-bk="title" maxlength="20" placeholder="Button ${j + 1} (max 20 letters)" value="${esc(((st.buttons || [])[j] || {}).title || '')}"><input data-b="${j}" data-bk="id" placeholder="ID for a reply workflow (optional)" value="${esc(((st.buttons || [])[j] || {}).id || '')}"></div>`).join('')}
-              <small class="hint">IDs <code>menu</code> (your list) and <code>agent</code> (a person) work by themselves. Give another ID, e.g. <code>review:bad</code>, and make a “Replies to buttons and words” workflow for it.</small>`;
-          if (['image', 'video', 'document', 'audio'].includes(st.type))
-            f = `<div class="row wrap" style="gap:8px">${st.file ? `${st.type === 'image' ? `<img src="${media(st.file)}" style="height:52px;border-radius:8px">` : ''}<span class="muted small truncate">${esc(st.filename || st.file)}</span>` : ''}
-              <label class="btn sm">${ic('upload', 'sm')} ${st.file ? 'Replace' : 'Upload'}<input type="file" hidden data-up="${st.type}" accept="${accept[st.type]}"></label></div>
-              ${st.type !== 'audio' ? `<input data-k="caption" placeholder="Caption (optional)" value="${esc(st.caption || '')}" style="margin-top:6px">` : ''}`;
-          if (WF_SEND.includes(st.type))
-            f += `<details class="wf-tpl" ${st.template ? 'open' : ''}><summary>If the 24-hour window is closed: ${st.template ? `send template <b>${esc(st.template)}</b>` : 'skip this message'}</summary>${tplPick(st)}${tplExtra(st)}</details>`;
-          if (st.type === 'product')
-            f = `<select data-k="product_id"><option value="">Choose…</option>${prods.map((p) => `<option value="${p.id}" ${+st.product_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
-          if (st.type === 'menu')
-            f = '<span class="muted small">Sends the tappable list of your products or services.</span>';
-          if (st.type === 'template')
-            f = `${tplPick(st)}${tplExtra(st)}<small class="hint">Approved templates in your WhatsApp account (Templates page). They reach customers even outside the 24-hour window.</small>`;
-          if (st.type === 'wait')
-            f = `<div class="row wrap" style="gap:8px"><input data-k="amount" type="number" min="0" max="10000" value="${esc(st.amount ?? 1)}" style="width:96px"><select data-k="unit" style="width:auto">${['minutes', 'hours', 'days'].map((u) => `<option ${u === (st.unit || 'hours') ? 'selected' : ''}>${u}</option>`).join('')}</select>
-              <span class="muted small">then at</span><input data-k="at" type="time" value="${esc(st.at || '')}" style="width:auto"><span class="muted small">(optional time of day)</span></div>
-              <small class="hint">Tip: waits under 24 hours after the customer's last message keep normal messages possible.</small>`;
-          if (st.type === 'condition')
-            f = `<div class="row wrap" style="gap:8px"><select data-k="negate" style="width:auto"><option value="">Continue only if</option><option value="1" ${st.negate ? 'selected' : ''}>Continue only if NOT</option></select>
-              <select data-k="check" style="width:auto;flex:1">${Object.entries(WF.checks)
-                .map(([k, t]) => `<option value="${k}" ${k === st.check ? 'selected' : ''}>${t}</option>`)
-                .join('')}</select>
-              ${['tag', 'stage', 'lang'].includes(st.check) ? (st.check === 'stage' ? `<select data-k="value" style="width:auto">${STAGES.map((x) => `<option ${x === st.value ? 'selected' : ''}>${x}</option>`).join('')}</select>` : st.check === 'lang' ? `<select data-k="value" style="width:auto">${LANGS.map((l) => `<option value="${l.code}" ${l.code === st.value ? 'selected' : ''}>${l.name}</option>`).join('')}</select>` : `<input data-k="value" value="${esc(st.value || '')}" placeholder="tag" style="width:160px">`) : ''}</div>
-              <small class="hint">Otherwise the workflow stops for this customer. “Replied / ordered / booked” count from when the workflow started.</small>`;
-          if (st.type === 'tag' || st.type === 'untag')
-            f = `<input data-k="value" value="${esc(st.value || '')}" placeholder="e.g. follow-up sent">`;
-          if (st.type === 'stage')
-            f = `<select data-k="value"><option value="">Choose…</option>${STAGES.map((x) => `<option ${x === st.value ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
-          if (st.type === 'assign')
-            f = `<select data-k="value"><option value="">Nobody (unassign)</option>${(wfTeam || []).map((m) => `<option value="${m.id}" ${+st.value === m.id ? 'selected' : ''}>${esc(m.name || m.username)}</option>`).join('')}</select>`;
-          if (st.type === 'notify')
-            f = `<input data-k="text" value="${esc(st.text || '')}" placeholder="e.g. {{name}} wants a call back">${varBar('workflow')}<label class="switch" style="margin-top:6px"><input type="checkbox" data-k="pause_bot" ${st.pause_bot ? 'checked' : ''}><span>Pause the bot for this chat (a person takes over)</span></label>
-              <small class="hint">Shows the chat under <b>Needs you</b> and tells your connected apps (Slack, Teams, Telegram…).</small>`;
-          if (st.type === 'webhook')
-            f = `<input data-k="value" value="${esc(st.value || '')}" placeholder="Label, e.g. send brochure by email"><small class="hint">Event <code>workflow.event</code> to Integrations → Connected apps and your webhook.</small>`;
-          if (st.type === 'stop') f = '<span class="muted small">The workflow ends here for this customer.</span>';
+          const f = wfStepFields(st);
           return `<div class="wf-step ${st.type === 'wait' ? 'is-wait' : ''}" data-i="${i}"><div class="ahead"><span class="num">${i + 1}</span>${ic(icon, 'sm')}<span class="grow">${label}</span>
             <button type="button" class="icon-btn sm" data-mv="-1" ${i === 0 ? 'disabled' : ''} title="Move up">${ic('up', 'sm')}</button>
             <button type="button" class="icon-btn sm" data-mv="1" ${i === steps.length - 1 ? 'disabled' : ''} title="Move down">${ic('down', 'sm')}</button>
@@ -393,44 +346,7 @@ async function wfEditor(w, root) {
         .join('') || '<p class="muted">No steps yet — add one below.</p>';
     $$('.wf-step', s).forEach((el) => {
       const st = steps[Number(el.dataset.i)];
-      $$('[data-k]', el).forEach(
-        (inp) =>
-          (inp.oninput = inp.onchange =
-            () => {
-              const k = inp.dataset.k;
-              st[k] = inp.type === 'checkbox' ? inp.checked : k === 'negate' ? Boolean(inp.value) : inp.value;
-              if (
-                k === 'template' &&
-                inp.selectedOptions &&
-                inp.selectedOptions[0] &&
-                inp.selectedOptions[0].dataset.lang
-              )
-                st.template_lang = inp.selectedOptions[0].dataset.lang;
-              if (k === 'check' || k === 'template') draw();
-            }),
-      );
-      $$('[data-b]', el).forEach(
-        (inp) =>
-          (inp.oninput = () => {
-            st.buttons = st.buttons || [{}, {}, {}];
-            st.buttons[inp.dataset.b] = st.buttons[inp.dataset.b] || {};
-            st.buttons[inp.dataset.b][inp.dataset.bk] = inp.value;
-          }),
-      );
-      $$('[data-up]', el).forEach(
-        (inp) =>
-          (inp.onchange = async () => {
-            if (!inp.files[0]) return;
-            toast('Uploading…');
-            try {
-              st.file = await upload(inp.files[0], { kind: inp.dataset.up });
-              st.filename = inp.files[0].name;
-              draw();
-            } catch (e) {
-              fail(e);
-            }
-          }),
-      );
+      wfBindFields(el, st, draw);
       $$('[data-mv]', el).forEach(
         (b) =>
           (b.onclick = () => {
@@ -490,6 +406,11 @@ async function wfEditor(w, root) {
     };
   };
   $('#wTest', s).onclick = () => wfTest(collect(), true);
+  $('#wFlow', s).onclick = () => {
+    const w2 = collect();
+    closeModal();
+    flowDesigner(w2, root); // becomes a flow when you save it there
+  };
   $('#wSave', s).onclick = async () => {
     const body = collect();
     if (!body.name) return ($('#wErr', s).textContent = 'Give the workflow a name');
@@ -502,6 +423,110 @@ async function wfEditor(w, root) {
       $('#wErr', s).textContent = e.message;
     }
   };
+}
+
+// ---------- the settings form of one step (shared by the step list and the flow designer) ----------
+const tplPick = (st, key = 'template') => {
+  const opts = (wfTemplates || [])
+    .map(
+      (t) =>
+        `<option value="${esc(t.name)}" data-lang="${esc(t.language)}" ${t.name === st[key] ? 'selected' : ''}>${esc(t.name)} · ${esc(t.language)}</option>`,
+    )
+    .join('');
+  return (wfTemplates || []).length
+    ? `<select data-k="${key}"><option value="">${key === 'template' && st.type !== 'template' ? 'Skip the message' : 'Choose…'}</option>${opts}</select>`
+    : `<input data-k="${key}" value="${esc(st[key] || '')}" placeholder="Template name, e.g. appointment_reminder">`;
+};
+const tplExtra = (st) =>
+  `<div class="grid2" style="margin-top:6px"><input data-k="template_lang" value="${esc(st.template_lang || '')}" placeholder="Language code, e.g. en_US"><input data-k="template_params" value="${esc(st.template_params || '')}" placeholder="Values {{1}}|{{2}}… e.g. {{name}}|{{when}}"></div>`;
+const accept = {
+  image: 'image/jpeg,image/png',
+  video: 'video/mp4,video/3gpp',
+  document: '.pdf,.doc,.docx,.xls,.xlsx,.txt',
+  audio: 'audio/*',
+};
+const wfProds = () => (typeof products !== 'undefined' && Array.isArray(products) ? products : []);
+
+function wfStepFields(st) {
+  let f = '';
+  if (st.type === 'text')
+    f = `<textarea data-k="text" rows="3" placeholder="Message — use --- on its own line between versions to vary it">${esc(st.text || '')}</textarea>${varBar('workflow')}`;
+  if (st.type === 'buttons')
+    f = `<textarea data-k="text" rows="2" placeholder="Message text">${esc(st.text || '')}</textarea>${varBar('workflow')}
+      ${[0, 1, 2].map((j) => `<div class="row" style="margin-top:6px"><input data-b="${j}" data-bk="title" maxlength="20" placeholder="Button ${j + 1} (max 20 letters)" value="${esc(((st.buttons || [])[j] || {}).title || '')}"><input data-b="${j}" data-bk="id" placeholder="ID for a reply workflow (optional)" value="${esc(((st.buttons || [])[j] || {}).id || '')}"></div>`).join('')}
+      <small class="hint">IDs <code>menu</code> (your list) and <code>agent</code> (a person) work by themselves. Give another ID, e.g. <code>review:bad</code>, and make a “Replies to buttons and words” workflow for it.</small>`;
+  if (['image', 'video', 'document', 'audio'].includes(st.type))
+    f = `<div class="row wrap" style="gap:8px">${st.file ? `${st.type === 'image' ? `<img src="${media(st.file)}" style="height:52px;border-radius:8px">` : ''}<span class="muted small truncate">${esc(st.filename || st.file)}</span>` : ''}
+      <label class="btn sm">${ic('upload', 'sm')} ${st.file ? 'Replace' : 'Upload'}<input type="file" hidden data-up="${st.type}" accept="${accept[st.type]}"></label></div>
+      ${st.type !== 'audio' ? `<input data-k="caption" placeholder="Caption (optional)" value="${esc(st.caption || '')}" style="margin-top:6px">` : ''}`;
+  if (WF_SEND.includes(st.type))
+    f += `<details class="wf-tpl" ${st.template ? 'open' : ''}><summary>If the 24-hour window is closed: ${st.template ? `send template <b>${esc(st.template)}</b>` : 'skip this message'}</summary>${tplPick(st)}${tplExtra(st)}</details>`;
+  if (st.type === 'product')
+    f = `<select data-k="product_id"><option value="">Choose…</option>${wfProds()
+      .map((p) => `<option value="${p.id}" ${+st.product_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`)
+      .join('')}</select>`;
+  if (st.type === 'menu') f = '<span class="muted small">Sends the tappable list of your products or services.</span>';
+  if (st.type === 'template')
+    f = `${tplPick(st)}${tplExtra(st)}<small class="hint">Approved templates in your WhatsApp account (Templates page). They reach customers even outside the 24-hour window.</small>`;
+  if (st.type === 'wait')
+    f = `<div class="row wrap" style="gap:8px"><input data-k="amount" type="number" min="0" max="10000" value="${esc(st.amount ?? 1)}" style="width:96px"><select data-k="unit" style="width:auto">${['minutes', 'hours', 'days'].map((u) => `<option ${u === (st.unit || 'hours') ? 'selected' : ''}>${u}</option>`).join('')}</select>
+      <span class="muted small">then at</span><input data-k="at" type="time" value="${esc(st.at || '')}" style="width:auto"><span class="muted small">(optional time of day)</span></div>
+      <small class="hint">Tip: waits under 24 hours after the customer's last message keep normal messages possible.</small>`;
+  if (st.type === 'condition')
+    f = `<div class="row wrap" style="gap:8px"><select data-k="negate" style="width:auto"><option value="">Continue only if</option><option value="1" ${st.negate ? 'selected' : ''}>Continue only if NOT</option></select>
+      <select data-k="check" style="width:auto;flex:1">${Object.entries(WF.checks)
+        .map(([k, t]) => `<option value="${k}" ${k === st.check ? 'selected' : ''}>${t}</option>`)
+        .join('')}</select>
+      ${['tag', 'stage', 'lang'].includes(st.check) ? (st.check === 'stage' ? `<select data-k="value" style="width:auto">${STAGES.map((x) => `<option ${x === st.value ? 'selected' : ''}>${x}</option>`).join('')}</select>` : st.check === 'lang' ? `<select data-k="value" style="width:auto">${LANGS.map((l) => `<option value="${l.code}" ${l.code === st.value ? 'selected' : ''}>${l.name}</option>`).join('')}</select>` : `<input data-k="value" value="${esc(st.value || '')}" placeholder="tag" style="width:160px">`) : ''}</div>
+      <small class="hint">Otherwise the workflow stops for this customer. “Replied / ordered / booked” count from when the workflow started.</small>`;
+  if (st.type === 'tag' || st.type === 'untag')
+    f = `<input data-k="value" value="${esc(st.value || '')}" placeholder="e.g. follow-up sent">`;
+  if (st.type === 'stage')
+    f = `<select data-k="value"><option value="">Choose…</option>${STAGES.map((x) => `<option ${x === st.value ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+  if (st.type === 'assign')
+    f = `<select data-k="value"><option value="">Nobody (unassign)</option>${(wfTeam || []).map((m) => `<option value="${m.id}" ${+st.value === m.id ? 'selected' : ''}>${esc(m.name || m.username)}</option>`).join('')}</select>`;
+  if (st.type === 'notify')
+    f = `<input data-k="text" value="${esc(st.text || '')}" placeholder="e.g. {{name}} wants a call back">${varBar('workflow')}<label class="switch" style="margin-top:6px"><input type="checkbox" data-k="pause_bot" ${st.pause_bot ? 'checked' : ''}><span>Pause the bot for this chat (a person takes over)</span></label>
+      <small class="hint">Shows the chat under <b>Needs you</b> and tells your connected apps (Slack, Teams, Telegram…).</small>`;
+  if (st.type === 'webhook')
+    f = `<input data-k="value" value="${esc(st.value || '')}" placeholder="Label, e.g. send brochure by email"><small class="hint">Event <code>workflow.event</code> to Integrations → Connected apps and your webhook.</small>`;
+  if (st.type === 'stop') f = '<span class="muted small">The workflow ends here for this customer.</span>';
+  return f;
+}
+function wfBindFields(el, st, redraw) {
+  $$('[data-k]', el).forEach(
+    (inp) =>
+      (inp.oninput = inp.onchange =
+        () => {
+          const k = inp.dataset.k;
+          st[k] = inp.type === 'checkbox' ? inp.checked : k === 'negate' ? Boolean(inp.value) : inp.value;
+          if (k === 'template' && inp.selectedOptions && inp.selectedOptions[0] && inp.selectedOptions[0].dataset.lang)
+            st.template_lang = inp.selectedOptions[0].dataset.lang;
+          if (k === 'check' || k === 'template') redraw();
+        }),
+  );
+  $$('[data-b]', el).forEach(
+    (inp) =>
+      (inp.oninput = () => {
+        st.buttons = st.buttons || [{}, {}, {}];
+        st.buttons[inp.dataset.b] = st.buttons[inp.dataset.b] || {};
+        st.buttons[inp.dataset.b][inp.dataset.bk] = inp.value;
+      }),
+  );
+  $$('[data-up]', el).forEach(
+    (inp) =>
+      (inp.onchange = async () => {
+        if (!inp.files[0]) return;
+        toast('Uploading…');
+        try {
+          st.file = await upload(inp.files[0], { kind: inp.dataset.up });
+          st.filename = inp.files[0].name;
+          redraw();
+        } catch (e) {
+          fail(e);
+        }
+      }),
+  );
 }
 
 // ---------- test: a pretend chat, waits skipped, nothing sent ----------
@@ -629,7 +654,7 @@ function wfBuilder(root) {
         <div class="wf-cats">${Object.entries(WF.categories)
           .map(
             ([k, c]) =>
-              `<label class="wf-cat"><input type="radio" name="cat" value="${k}" ${k === cat ? 'checked' : ''}><span>${ic(c.icon)}<b>${esc(c.label)}</b><small>${c.type === 'services' ? 'Services & appointments' : 'Products & orders'}</small></span></label>`,
+              `<label class="wf-cat"><input type="radio" name="cat" value="${k}" ${k === cat ? 'checked' : ''}><span>${ic(c.icon)}<b>${esc(c.label)}</b><small>${{ services: 'Services & appointments', both: 'Products, services & appointments' }[c.type] || 'Products & orders'}</small></span></label>`,
           )
           .join('')}</div>`;
       $$('[name=cat]', s).forEach((r) => (r.onchange = () => (cat = r.value)));
@@ -643,14 +668,14 @@ function wfBuilder(root) {
       $('#bStep', s).innerHTML =
         `<p class="muted" style="margin-top:0"><b>${esc(c.label)}</b> — what should happen automatically? The recommended ones are ticked.</p>
         <div class="wf-goals">${goals
-          .filter(([g]) => c.type === 'services' || !svcGoal(g))
+          .filter(([g]) => c.type !== 'shop' || !svcGoal(g))
           .map(
             ([g, x]) =>
               `<label class="wf-goal"><input type="checkbox" value="${g}" ${c.goals.includes(g) ? 'checked' : ''}><span><b>${esc(x.label)}</b><small>${esc(x.desc)}</small></span></label>`,
           )
           .join('')}</div>
         ${c.answers_count ? `<label class="switch" style="margin-top:12px"><input type="checkbox" id="bAns" checked><span>Also add ${c.answers_count} starter answers (${esc(c.answers_preview.slice(0, 5).join(', '))}…)</span></label>` : ''}
-        <label class="switch" style="margin-top:8px"><input type="checkbox" id="bType" checked><span>Bot talks about <b>${c.type === 'services' ? 'services, fees and appointments' : 'products, prices and orders'}</b></span></label>
+        <label class="switch" style="margin-top:8px"><input type="checkbox" id="bType" checked><span>Bot talks about <b>${{ services: 'services, fees and appointments', both: 'products and services — orders and appointments' }[c.type] || 'products, prices and orders'}</b></span></label>
         <label class="field" style="margin-top:12px"><span>Review link <em>optional, for review requests</em></span><input id="bRev" value="${esc(WF.settings.review_link || '')}" placeholder="https://g.page/r/…/review"></label>`;
     }
   };

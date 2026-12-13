@@ -51,6 +51,12 @@ const avatar = (c, cls = '') =>
 /** Service business (clinic, salon…)? Then the app says "services" instead of "products". */
 const isSvc = () => Boolean(typeof meInfo !== 'undefined' && meInfo && meInfo.business_type === 'services');
 const PS = (shop, svc) => (isSvc() ? svc : shop);
+/** Products AND services (e.g. a salon that sells products): each item is one or the other. */
+const isBoth = () => Boolean(typeof meInfo !== 'undefined' && meInfo && meInfo.business_type === 'both');
+/** Appointments are possible (services, or products and services). */
+const canBook = () => isSvc() || isBoth();
+/** Labels for a page that lists products, services, or both. */
+const PSB = (shop, svc, both) => (isBoth() ? both : PS(shop, svc));
 
 /** A round photo when there is one (your WhatsApp business photo), otherwise coloured initials. */
 const avatarHtml = (name, photo, cls = '') =>

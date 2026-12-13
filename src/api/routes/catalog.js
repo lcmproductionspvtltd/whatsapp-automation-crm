@@ -21,6 +21,8 @@ module.exports = {
     for (const f of ['name', 'sku', 'price', 'description', 'keywords', 'link', 'retailer_id'])
       if (f !== 'retailer_id' || body[f] !== undefined) p[f] = String(body[f] ?? '').trim();
     p.active = Boolean(body.active);
+    // products and services in one business: each item is one or the other ("Order now" or "Book now")
+    if (body.kind !== undefined) p.kind = body.kind === 'service' ? 'service' : 'product';
     if (Array.isArray(body.answers)) p.answers = cleanAnswers(body.answers);
     p.sort = Number(body.sort) || 0;
     for (const k of ['image', 'audio', 'video', 'document']) {

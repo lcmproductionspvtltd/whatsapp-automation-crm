@@ -177,6 +177,30 @@ Workflows work for every kind of business — online stores, shops, restaurants,
 
 **From another app:** `GET /api/v1/workflows` lists workflows; `POST /api/v1/workflows/{id}/start` with `{ "phones": ["9198…"], "name": "…" }` starts one that is on and “Started by hand or by another app”.
 
+### Flow designer (drag and drop)
+
+An extra way to build a workflow when it needs branches. **Automation → Workflows → New workflow → Flow designer** (or **Flow designer** at the bottom of a step-list workflow, to turn it into a flow).
+
+1. The **Start** box is selected first: choose what starts the flow, who it is for, and the options.
+2. Drag boxes from the left onto the canvas (on a phone: tap one in the strip at the top). A tapped box is added under the selected box and connected to it.
+3. Connect: drag from a box's dot ● to another box. Each dot is one output; a new connection replaces the old one. Hover a line and press × to remove it.
+4. Tap a box to change its settings on the right (a sheet from the bottom on a phone): the same settings as in the step list. **Duplicate** or **Delete** it there, or press Delete.
+5. **Tidy** arranges the boxes neatly; drag the canvas to move around, zoom with the mouse wheel or − / +. Boxes that nothing leads to are dashed — they never run.
+6. **Test** shows the messages with the waits skipped; **Save** (or Ctrl/⌘ + S).
+
+| Box | Outputs |
+| --- | --- |
+| Continue if… | **Yes** and **No** — e.g. has the tag *vip* → VIP price, otherwise the normal price. |
+| Wait for the answer | One per answer you list (its words, e.g. “Yes — yes, haan, ok”, or a tapped button's title), **Something else** (any other reply; leave it unconnected and the bot answers as usual while the flow keeps waiting) and **No answer** (nothing within the time you set). The customer's answer is not answered by the bot too; **{{answer}}** holds their words. Put it after a message with buttons. |
+| A/B split | **A** and **B** — a share of customers gets A, the rest B; compare in History. |
+| Every other box | One output, except Stop. |
+
+A flow that loops forever is stopped and shows “Too many steps in a row” in History. Step-list workflows keep working as before.
+
+### Businesses with products and services
+
+For a salon that sells hair products, a clinic with a pharmacy, a repair shop that sells parts: **Settings → General → What does your business offer? → Both — products and services** (or **Build for my business → Products and services**). The menu shows **Catalog** and **Appointments**. In each item choose **Product** or **Service**. Products get “Order now” (your team confirms the order); services get “Book now”, the day-and-time question and free slots. “Book an appointment” starts a booking and lists only services; “I want to order the shampoo” is an order. The list customers see has a **Products** and a **Services** section.
+
 **Emergencies:** messages like “severe pain”, “accident” or “I fell and can't move” get a caring reply with the emergency number, and the chat goes straight to your team.
 
 ## AI models

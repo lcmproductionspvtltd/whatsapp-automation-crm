@@ -278,6 +278,14 @@ const CATEGORIES = {
     goals: ['followup', 'reminder', 'after', 'team'],
     visit: 'visit',
   },
+  mixed: {
+    label: 'Products and services (e.g. salon that sells products, clinic with pharmacy, repair shop with parts)',
+    icon: 'grid',
+    type: 'both',
+    answers: '',
+    goals: ['followup', 'lead', 'order', 'reminder', 'noshow', 'team'],
+    visit: 'appointment',
+  },
   other: { label: 'Other business', icon: 'grid', type: 'shop', answers: '', goals: ['followup', 'lead', 'team'] },
 };
 
@@ -351,28 +359,40 @@ function recipes(goal, cat) {
         wf(
           'Follow up new enquiries',
           { type: 'contact.created' },
-          svc
+          cat.type === 'both'
             ? [
                 W(3, 'hours'),
+                IF('ordered', '', true),
                 IF('booked', '', true),
                 B(
-                  'Hi {{name}} 😊 Would you like to book a ' +
-                    visit +
-                    ' at {{business}}? Reply with a day and time, or tap below.',
+                  'Hi {{name}} 👋 Looking for something? Tap below to see our products and services, or book an appointment.',
+                  ['See the list', 'menu'],
                   ['Book appointment'],
-                  ['Our services', 'menu'],
                   ['Talk to us', 'agent'],
                 ),
               ]
-            : [
-                W(3, 'hours'),
-                IF('ordered', '', true),
-                B(
-                  'Hi {{name}} 👋 Still looking for something? Tap below to see what we have, or just tell me what you need.',
-                  ['See products', 'menu'],
-                  ['Talk to us', 'agent'],
-                ),
-              ],
+            : svc
+              ? [
+                  W(3, 'hours'),
+                  IF('booked', '', true),
+                  B(
+                    'Hi {{name}} 😊 Would you like to book a ' +
+                      visit +
+                      ' at {{business}}? Reply with a day and time, or tap below.',
+                    ['Book appointment'],
+                    ['Our services', 'menu'],
+                    ['Talk to us', 'agent'],
+                  ),
+                ]
+              : [
+                  W(3, 'hours'),
+                  IF('ordered', '', true),
+                  B(
+                    'Hi {{name}} 👋 Still looking for something? Tap below to see what we have, or just tell me what you need.',
+                    ['See products', 'menu'],
+                    ['Talk to us', 'agent'],
+                  ),
+                ],
           { stop: true, once: true, desc: 'Stops as soon as the customer replies.' },
         ),
       ];

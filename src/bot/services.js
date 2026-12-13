@@ -413,4 +413,18 @@ function whenPart(text) {
   return span.join(' ').slice(0, 140);
 }
 
-module.exports = { SVC, SERVICE_TEXT, hasWhen, whenPart };
+// Words that mean an appointment (not a product order) — used when a business sells both
+const BOOK_RE =
+  /\b(appoint\w*|appt|book(ing)?|slot|reserv\w*|consult\w*|session)\b|അപ്പോയിന്റ്|ബുക്ക്|अपॉइंट|अपोइंट|बुक|बुकिंग|حجز|موعد|அப்பாயின்|புக்|అపాయింట్|బుక్|ಅಪಾಯಿಂಟ್|ಬುಕ್|অ্যাপয়েন্ট|বুক|એપોઇન્ટ|બુક|ਅਪੌਇੰਟ|ਬੁੱਕ/i;
+
+// Businesses with products AND services: stock texts that mention both (English; other languages keep theirs)
+const BOTH_TEXT = {
+  welcome_text:
+    '{{greeting}} {{name}}! 👋 Welcome to *{{business}}*.\nAsk me about our products and services — prices, details, delivery — or book an appointment right here 📅',
+  fallback_text:
+    "Sorry, I didn't quite get that 🙈\nAsk about a product or service, prices or timings — or type *book* to book an appointment.",
+  menu_header: 'Products & services',
+  menu_body: 'Choose a product or service to see the details and price — or to order or book.',
+};
+
+module.exports = { SVC, SERVICE_TEXT, BOTH_TEXT, BOOK_RE, hasWhen, whenPart };

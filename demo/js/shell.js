@@ -20,7 +20,7 @@ const teamRole = () => (me && me.workspace_id ? me.team_role : null);
 const isAgent = () => teamRole() === 'agent';
 function canOpen(view) {
   if (view === 'accounts') return me.role === 'owner';
-  if (view === 'appointments') return isSvc(); // service businesses only
+  if (view === 'appointments') return canBook(); // businesses with services only
   const r = teamRole();
   if (r === 'agent') return ['inbox', 'appointments', 'contacts', 'products', 'templates', 'options'].includes(view);
   if (r === 'manager') return !['connect', 'integrations', 'accounts'].includes(view);
@@ -30,7 +30,7 @@ function navItems() {
   return NAV.filter((n) => canOpen(n[0]))
     .map(
       ([v, i, t, main]) => (
-        (t = v === 'products' ? PS(t, 'Services') : t),
+        (t = v === 'products' ? PSB(t, 'Services', 'Catalog') : t),
         `<a class="nav-item ${main ? '' : 'desk'}" data-view="${v}" title="${t}">${ic(i)}<span>${t}</span>${v === 'inbox' ? '<b class="dot hidden" data-dot="human"></b>' : v === 'connect' ? '<b class="dot hidden" data-dot="connect"></b>' : ''}</a>`
       ),
     )

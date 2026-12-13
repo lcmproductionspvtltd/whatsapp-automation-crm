@@ -405,8 +405,18 @@ const BANKS = { en: EN, ml: ML, mg: MG, hi: HI, ar: AR };
 for (const [code, bank] of Object.entries(MORE)) BANKS[code] = { ...EN, ...bank, topics: {} };
 // Service businesses (c._svc): "services / appointments" wording on top of the language's bank
 const SVC_BANKS = {};
+const BOTH_BANKS = {};
 const L = (c) => {
   const base = BANKS[c._lang] || EN;
+  if (c._both && !c._svc) {
+    // products and services: the shop wording, plus the appointment texts it doesn't have
+    const lang = c._lang || 'en';
+    if (!BOTH_BANKS[lang]) {
+      BOTH_BANKS[lang] = { ...L({ _lang: lang, _svc: true }), ...pickShop(base) };
+      delete BOTH_BANKS[lang].list_section; // lists name their own sections (products / services)
+    }
+    return BOTH_BANKS[lang];
+  }
   if (!c._svc) return base;
   const lang = c._lang || 'en';
   if (!SVC_BANKS[lang]) {
@@ -417,6 +427,8 @@ const L = (c) => {
   }
   return SVC_BANKS[lang];
 };
+// keys the shop wording really has (so appointment-only keys come from the service wording)
+const pickShop = (base) => Object.fromEntries(Object.entries(base).filter(([k]) => k in EN));
 const V = (c, key) => [].concat(L(c)[key] || EN[key]).join('\n---\n');
 // A setting with a version per language (welcome_text, welcome_text_ml, welcome_text_hi …)
 const S = (ws, c, key) => pick(c._lang || 'en', (l) => ws.text(l === 'en' ? key : `${key}_${l}`));

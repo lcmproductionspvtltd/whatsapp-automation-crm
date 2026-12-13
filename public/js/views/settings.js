@@ -90,8 +90,9 @@ views.options = async () => {
           `<div class="radio-cards">
              <label class="radio-card"><input type="radio" name="business_type" value="shop" ${s.business_type !== 'services' ? 'checked' : ''}><span><b>Products — a shop</b><small>Prices, stock, delivery. “Order now” hands the chat to you to confirm the order.</small></span></label>
              <label class="radio-card"><input type="radio" name="business_type" value="services" ${s.business_type === 'services' ? 'checked' : ''}><span><b>Services &amp; appointments</b><small>Clinics, physiotherapy, salons, spas, coaching, repairs. The bot talks about services and fees and takes appointment requests (which service → which day and time) for you to confirm.</small></span></label>
+             <label class="radio-card"><input type="radio" name="business_type" value="both" ${s.business_type === 'both' ? 'checked' : ''}><span><b>Both — products and services</b><small>E.g. a salon that sells hair products, a clinic with a pharmacy, a repair shop that sells parts. Mark each item as a product or a service: products get “Order now”, services get “Book now” and appointment slots. The list shows both.</small></span></label>
            </div>
-           <div id="svcExtra" class="${s.business_type === 'services' ? '' : 'hidden'}">
+           <div id="svcExtra" class="${s.business_type === 'services' || s.business_type === 'both' ? '' : 'hidden'}">
              ${text('emergency_number', 'Emergency number', '112')}
              ${hint('If a customer writes about an emergency (“severe pain”, “accident”, “I fell”), the bot replies kindly, gives this number, and alerts your team at once.')}
              <div class="note">${ic('info', 'sm')}<span>Add each treatment or service under <a class="link" data-goto="products">Services</a> (the Products page) with its fee. Appointment requests appear in the Inbox under <b>Needs you</b>, on the contact's notes, and can go to Google Sheets (Integrations → Connected apps).</span></div>
@@ -446,7 +447,7 @@ views.options = async () => {
   }
   $('#defLang').addEventListener('change', syncMode);
   $$('[name=business_type]', form).forEach(
-    (r) => (r.onchange = () => $('#svcExtra').classList.toggle('hidden', r.value !== 'services' || !r.checked)),
+    (r) => (r.onchange = () => $('#svcExtra').classList.toggle('hidden', r.value === 'shop' || !r.checked)),
   );
   const typeAtLoad = s.business_type || 'shop';
 
