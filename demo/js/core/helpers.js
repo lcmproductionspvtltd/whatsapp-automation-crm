@@ -48,6 +48,10 @@ const initials = (c) => {
 };
 const avatar = (c, cls = '') =>
   `<div class="avatar ${cls}" style="--h:${hue(c.wa_id || c.username || '')}">${initials(c)}</div>`;
+/** Service business (clinic, salon…)? Then the app says "services" instead of "products". */
+const isSvc = () => Boolean(typeof meInfo !== 'undefined' && meInfo && meInfo.business_type === 'services');
+const PS = (shop, svc) => (isSvc() ? svc : shop);
+
 /** A round photo when there is one (your WhatsApp business photo), otherwise coloured initials. */
 const avatarHtml = (name, photo, cls = '') =>
   photo

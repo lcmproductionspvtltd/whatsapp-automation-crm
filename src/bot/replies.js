@@ -3,6 +3,7 @@
 // Several versions of one reply are joined with a '---' line; one is picked at random.
 'use strict';
 const { pick } = require('./languages');
+const { SVC } = require('./services');
 
 const SMALL_TALK = {
   greeting: [
@@ -402,9 +403,22 @@ const MORE = {
 };
 const BANKS = { en: EN, ml: ML, mg: MG, hi: HI, ar: AR };
 for (const [code, bank] of Object.entries(MORE)) BANKS[code] = { ...EN, ...bank, topics: {} };
-const L = (c) => BANKS[c._lang] || EN;
+// Service businesses (c._svc): "services / appointments" wording on top of the language's bank
+const SVC_BANKS = {};
+const L = (c) => {
+  const base = BANKS[c._lang] || EN;
+  if (!c._svc) return base;
+  const lang = c._lang || 'en';
+  if (!SVC_BANKS[lang]) {
+    // the language's own service wording first; then its own (shop) wording; English only where it has none
+    const bank = { ...base };
+    for (const [k, v] of Object.entries(SVC.en)) if (lang === 'en' || !(k in base) || base[k] === EN[k]) bank[k] = v;
+    SVC_BANKS[lang] = Object.assign(bank, SVC[lang] || {});
+  }
+  return SVC_BANKS[lang];
+};
 const V = (c, key) => [].concat(L(c)[key] || EN[key]).join('\n---\n');
 // A setting with a version per language (welcome_text, welcome_text_ml, welcome_text_hi …)
-const S = (ws, c, key) => pick(c._lang || 'en', (l) => ws.get(l === 'en' ? key : `${key}_${l}`));
+const S = (ws, c, key) => pick(c._lang || 'en', (l) => ws.text(l === 'en' ? key : `${key}_${l}`));
 
 module.exports = { L, V, S };

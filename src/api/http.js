@@ -34,7 +34,7 @@ function baseUrl(req) {
 function maskedSettings(ws) {
   const out = {};
   for (const k of Object.keys(DEFAULTS)) {
-    let v = ws.get(k);
+    let v = ws.text(k); // stock texts follow the business type (shop / services)
     if (SECRET_KEYS.includes(k) && v) v = '••••••••' + (v.length > 12 ? v.slice(-4) : '');
     out[k] = v;
   }

@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const store = require('./store');
 const { TEXT_DEFAULTS } = require('./bot/languages');
+const { SERVICE_TEXT } = require('./bot/services');
 
 const DEFAULTS = {
   phone_number_id: '',
@@ -18,6 +19,8 @@ const DEFAULTS = {
   phone_reply_pause_min: '120', // after you reply from the phone, the bot stays quiet in that chat this long
   graph_version: 'v25.0',
   business_name: 'My Business',
+  business_type: 'shop', // shop = products & orders | services = services & appointments (clinic, salon…)
+  emergency_number: '112', // services: shown when a customer describes an emergency
   bot_enabled: '1',
   welcome_enabled: '1',
   welcome_text:
@@ -108,6 +111,12 @@ class Workspace {
   get(key) {
     const v = this.settingsRaw[key];
     return v !== undefined && v !== null && v !== '' ? String(v) : (DEFAULTS[key] ?? '');
+  }
+  /** A customer-facing text: while it is still a stock text, the version for this business type. */
+  text(key) {
+    const v = this.get(key);
+    if (!(key in SERVICE_TEXT) || (v !== DEFAULTS[key] && v !== SERVICE_TEXT[key])) return v;
+    return this.get('business_type') === 'services' ? SERVICE_TEXT[key] : DEFAULTS[key];
   }
   set(key, value) {
     this.settingsRaw[key] = value == null ? '' : String(value);

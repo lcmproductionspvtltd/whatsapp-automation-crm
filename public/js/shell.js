@@ -32,8 +32,10 @@ function renderShell() {
         <div class="logo" title="iBill WhatsApp CRM"><img src="icons/logo.png" alt="iBill WhatsApp CRM"></div>
         ${NAV.filter((n) => canOpen(n[0]))
           .map(
-            ([v, i, t, main]) =>
-              `<a class="nav-item ${main ? '' : 'desk'}" data-view="${v}" title="${t}">${ic(i)}<span>${t}</span>${v === 'inbox' ? '<b class="dot hidden" data-dot="human"></b>' : v === 'connect' ? '<b class="dot hidden" data-dot="connect"></b>' : ''}</a>`,
+            ([v, i, t, main]) => (
+              (t = v === 'products' ? PS(t, 'Services') : t),
+              `<a class="nav-item ${main ? '' : 'desk'}" data-view="${v}" title="${t}">${ic(i)}<span>${t}</span>${v === 'inbox' ? '<b class="dot hidden" data-dot="human"></b>' : v === 'connect' ? '<b class="dot hidden" data-dot="connect"></b>' : ''}</a>`
+            ),
           )
           .join('')}
         <a class="nav-item mob" id="moreBtn">${ic('more')}<span>More</span><b class="dot hidden" data-dot="connect"></b></a>

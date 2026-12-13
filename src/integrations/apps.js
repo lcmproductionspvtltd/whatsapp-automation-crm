@@ -19,10 +19,11 @@ const EVENTS = {
   'message.received': 'New message from a customer',
   'contact.created': 'New customer (first message)',
   'order.received': 'Cart order from your WhatsApp catalog',
+  'booking.requested': 'Appointment request (service businesses)',
   'chat.needs_reply': 'A chat needs you (bot handed over)',
   'message.status': 'Message delivered / read / failed',
 };
-const DEFAULT_EVENTS = ['message.received', 'order.received', 'chat.needs_reply'];
+const DEFAULT_EVENTS = ['message.received', 'order.received', 'booking.requested', 'chat.needs_reply'];
 const NOTIFY = new Set(['slack', 'discord', 'teams', 'telegram']);
 const MAX_APPS = 20;
 
@@ -59,6 +60,8 @@ function headline(event, d) {
       return `🆕 New customer ${who(c)}${d.message?.text ? `: ${d.message.text}` : ''}`;
     case 'order.received':
       return `🛒 Order from ${who(c)}\n${d.order?.summary || ''}`;
+    case 'booking.requested':
+      return `📅 Appointment request from ${who(c)}\n${d.booking?.service || 'Service to confirm'} — ${d.booking?.when || 'time to confirm'}`;
     case 'chat.needs_reply':
       return `🙋 ${who(c)} needs you${d.reason ? ` — ${d.reason}` : ''}`;
     case 'message.status':
@@ -79,8 +82,13 @@ function row(event, d, at) {
     contact_id: c.id ?? '',
     name: c.name || '',
     phone: c.phone || '',
-    message: d.message?.text || d.order?.summary || d.reason || '',
-    type: d.message?.type || (d.order ? 'order' : ''),
+    message:
+      d.message?.text ||
+      d.order?.summary ||
+      (d.booking ? `${d.booking.service || '?'} — ${d.booking.when || '?'}` : '') ||
+      d.reason ||
+      '',
+    type: d.message?.type || (d.order ? 'order' : d.booking ? 'booking' : ''),
     status: d.message?.status || '',
     total: d.order?.total || '',
   };

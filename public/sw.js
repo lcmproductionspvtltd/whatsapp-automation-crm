@@ -2,7 +2,7 @@
    Strategy: network first (you always get the newest version), cached copy when offline.
    Never touches /api, /media or /webhook — chats and data always come live from the server. */
 'use strict';
-const CACHE = 'wacrm-v4.0';
+const CACHE = 'wacrm-v4.1';
 const SHELL = [
   '/',
   '/index.html',

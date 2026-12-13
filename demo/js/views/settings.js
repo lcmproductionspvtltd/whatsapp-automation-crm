@@ -84,6 +84,20 @@ views.options = async () => {
              <label class="field"><span>Time zone</span>${tzSelect('timezone', s.timezone || 'Asia/Kolkata')}${hint(H.timezone)}</label></div>`,
         )}
         ${section(
+          'bag',
+          'What does your business offer?',
+          'Changes how the bot talks and what “book” or “order” does.',
+          `<div class="radio-cards">
+             <label class="radio-card"><input type="radio" name="business_type" value="shop" ${s.business_type !== 'services' ? 'checked' : ''}><span><b>Products — a shop</b><small>Prices, stock, delivery. “Order now” hands the chat to you to confirm the order.</small></span></label>
+             <label class="radio-card"><input type="radio" name="business_type" value="services" ${s.business_type === 'services' ? 'checked' : ''}><span><b>Services &amp; appointments</b><small>Clinics, physiotherapy, salons, spas, coaching, repairs. The bot talks about services and fees and takes appointment requests (which service → which day and time) for you to confirm.</small></span></label>
+           </div>
+           <div id="svcExtra" class="${s.business_type === 'services' ? '' : 'hidden'}">
+             ${text('emergency_number', 'Emergency number', '112')}
+             ${hint('If a customer writes about an emergency (“severe pain”, “accident”, “I fell”), the bot replies kindly, gives this number, and alerts your team at once.')}
+             <div class="note">${ic('info', 'sm')}<span>Add each treatment or service under <a class="link" data-goto="products">Services</a> (the Products page) with its fee. Appointment requests appear in the Inbox under <b>Needs you</b>, on the contact's notes, and can go to Google Sheets (Integrations → Connected apps).</span></div>
+           </div>`,
+        )}
+        ${section(
           'bot',
           'Automatic replies',
           'Switch the whole bot on or off.',
@@ -431,6 +445,10 @@ views.options = async () => {
     };
   }
   $('#defLang').addEventListener('change', syncMode);
+  $$('[name=business_type]', form).forEach(
+    (r) => (r.onchange = () => $('#svcExtra').classList.toggle('hidden', r.value !== 'services' || !r.checked)),
+  );
+  const typeAtLoad = s.business_type || 'shop';
 
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -443,6 +461,12 @@ views.options = async () => {
     try {
       await api('settings_save', { body });
       toast('Settings saved');
+      if ((body.business_type || 'shop') !== typeAtLoad) {
+        // stock texts (welcome, list title…) switch to the new wording: show them
+        meInfo.business_type = body.business_type;
+        dirty = false;
+        return views.options();
+      }
       meInfo.business_name = body.business_name;
       meInfo.languages = langs.slice();
       dirty = false;

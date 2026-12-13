@@ -1,5 +1,6 @@
 // API: Connecting a WhatsApp number (manual or Meta one-click), its settings and templates.
 'use strict';
+const { SERVICE_TEXT } = require('../../bot/services');
 const auth = require('../../auth');
 const wa = require('../../whatsapp/cloud-api');
 const tunnel = require('../../tunnel');
@@ -29,7 +30,11 @@ module.exports = {
       if (!(k in DEFAULTS) || k === 'verify_token') continue;
       if (acc.workspace_id && CONNECTION.includes(k)) continue; // team members can't change the connection
       if (SECRET_KEYS.includes(k) && String(v).startsWith('••••')) continue; // unchanged secret
-      ws.set(k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v).trim());
+      let val = typeof v === 'boolean' ? (v ? '1' : '0') : String(v).trim();
+      // a stock text left as it is keeps following the business type (shop ↔ services)
+      if (k in SERVICE_TEXT && (val === SERVICE_TEXT[k] || val === DEFAULTS[k])) val = '';
+      if (k === 'business_type' && !['shop', 'services'].includes(val)) continue;
+      ws.set(k, val);
     }
     return { ok: true };
   },

@@ -20,6 +20,7 @@ function enqueue(key, fn) {
 }
 
 const { L, V, S } = require('./replies');
+const services = require('./services');
 
 const CONTEXT_MS = 6 * 3600e3; // remember the product being discussed for 6 hours
 
@@ -65,6 +66,8 @@ function fill(ws, text, c, extra = {}) {
     .replace(/\{\{\s*product\s*\}\}/gi, extra.product || '')
     .replace(/\{\{\s*price\s*\}\}/gi, extra.price || '')
     .replace(/\{\{\s*topic\s*\}\}/gi, extra.topic || '')
+    .replace(/\{\{\s*when\s*\}\}/gi, extra.when || '')
+    .replace(/\{\{\s*emergency\s*\}\}/gi, ws.get('emergency_number') || '112')
     .replace(/\s+([!?.,])/g, '$1')
     .replace(/ {2,}/g, ' ')
     .replace(/^[,\s]+/, '');
@@ -224,7 +227,7 @@ async function sendMenu(ws, c, page = 1, intro) {
     header: S(ws, c, 'menu_header'),
     body: intro || S(ws, c, 'menu_body'),
     button: L(c).list_button,
-    sections: [{ title: 'Products', rows }],
+    sections: [{ title: L(c).list_section || 'Products', rows }],
   });
 }
 
@@ -250,6 +253,7 @@ function addTag(ws, c, tag) {
 
 async function order(ws, c, id) {
   const p = ws.products.find((x) => x.id === Number(id));
+  if (c._svc) return startBooking(ws, c, p || null);
   c.stage = 'hot lead';
   c.offer_product = null;
   if (p) addTag(ws, c, 'wants: ' + p.name);
@@ -259,6 +263,68 @@ async function order(ws, c, id) {
     fill(ws, L(c).ordered, c, { product: p ? p.name : '' }),
     `Wants to order ${p ? p.name : ''}`.trim(),
   );
+}
+
+// ---------- appointments (service businesses) ----------
+const BOOKING_MS = 3 * 3600e3; // an unfinished booking is kept for 3 hours
+const openBooking = (c) => (c.booking && Date.now() - Date.parse(c.booking.at) < BOOKING_MS ? c.booking : null);
+
+/** "I want to book…": which service → which day/time → request noted, team confirms. */
+async function startBooking(ws, c, p, raw = '') {
+  const active = ws.products.filter((x) => x.active);
+  if (!p && active.length === 1) p = active[0];
+  c.booking = {
+    service: p ? p.id : null,
+    when: services.hasWhen(raw) ? String(raw).trim().slice(0, 140) : '',
+    at: nowIso(),
+  };
+  c.offer_product = null;
+  if (!c.sim) ws.save('contacts');
+  if (!p) {
+    if (!active.length) return finishBooking(ws, c);
+    return say(ws, c, {
+      type: 'list',
+      header: S(ws, c, 'menu_header'),
+      body: L(c).book_which,
+      button: L(c).choose,
+      sections: [
+        {
+          title: L(c).list_section || 'Services',
+          rows: active.slice(0, 10).map((x) => ({
+            id: `book:${x.id}`,
+            title: x.name.slice(0, 24),
+            ...(x.price ? { description: String(x.price).slice(0, 72) } : {}),
+          })),
+        },
+      ],
+    });
+  }
+  remember(ws, c, p);
+  if (c.booking.when) return finishBooking(ws, c);
+  return say(ws, c, { type: 'text', text: L(c).book_when }, { product: p.name });
+}
+
+/** Note the request on the contact, tell the customer, flag the chat and tell connected apps. */
+async function finishBooking(ws, c, whenText) {
+  const b = c.booking || {};
+  const p = ws.products.find((x) => x.id === b.service);
+  const when = services.whenPart(whenText || b.when || '');
+  const service = p ? p.name : '';
+  c.booking = null;
+  c.stage = 'hot lead';
+  addTag(ws, c, 'booking');
+  const entry = { service, when, at: nowIso(), status: 'requested' };
+  c.bookings = [...(c.bookings || []).slice(-9), entry];
+  const line = `📅 Appointment request: ${service || 'service to confirm'} — ${when || 'time to confirm'}`;
+  c.notes = [String(c.notes || '').trim(), line].filter(Boolean).join('\n');
+  const reason = `Appointment request: ${service || '?'} — ${when || '?'}`;
+  if (!c.sim)
+    outbound.emit(ws, 'booking.requested', {
+      contact: { id: c.id, phone: c.wa_id, name: c.name || c.profile_name || '' },
+      booking: entry,
+    });
+  needsYou(ws, c, reason);
+  await say(ws, c, { type: 'text', text: L(c).book_done }, { product: service || '—', when: when || '—' });
 }
 
 /** Send a saved answer (text and/or voice note). */
@@ -411,6 +477,7 @@ const aiMode = (ws) => (ai.enabled(ws) ? ws.get('ai_mode') : 'off');
 // ---------- the conversation ----------
 async function converse(ws, c, raw, button, first) {
   const a = nlu.analyse(raw);
+  c._svc = ws.get('business_type') === 'services';
   c._lang = languages.choose(ws, c, raw, button);
   if (c.lang !== c._lang) {
     c.lang = c._lang;
@@ -455,6 +522,13 @@ async function converse(ws, c, raw, button, first) {
       return sendProduct(ws, c, button.slice(2), { intro: false });
     }
     if (button.startsWith('order:')) return order(ws, c, button.slice(6));
+    if (button.startsWith('book:')) {
+      const p = ws.products.find((x) => x.id === Number(button.slice(5)) && x.active);
+      const when = (openBooking(c) || {}).when || '';
+      await startBooking(ws, c, p || null);
+      if (p && when && c.booking) return finishBooking(ws, c, when);
+      return;
+    }
   }
 
   // AI brain, "full" mode: the AI answers every message; your flows and the built-in brain stay off.
@@ -466,6 +540,37 @@ async function converse(ws, c, raw, button, first) {
     if (await aiAnswer(ws, c, raw, contextProduct(ws, c))) return;
     if (ws.get('ai_fallback') === 'team') return handoff(ws, c, undefined, 'The AI is unavailable');
     // otherwise the built-in brain answers below, so the customer is never left waiting
+  }
+
+  // Service businesses: an urgent / emergency message goes straight to the team
+  if (c._svc && has('urgent')) {
+    addTag(ws, c, 'urgent');
+    return handoff(ws, c, L(c).urgent, 'Urgent: ' + raw.slice(0, 80));
+  }
+  // An appointment request in progress: this message is probably the day / time (or the service)
+  const bk = c._svc && a.text ? openBooking(c) : null;
+  if (bk) {
+    if (has('no') && !services.hasWhen(raw)) {
+      c.booking = null;
+      if (!c.sim) ws.save('contacts');
+      return say(ws, c, { type: 'text', text: L(c).book_cancel });
+    }
+    if (!bk.service) {
+      const pick = nlu.findProducts(
+        ws.products.filter((x) => x.active),
+        a,
+      );
+      if (pick.length === 1) {
+        bk.service = pick[0].id;
+        remember(ws, c, pick[0]);
+        if (bk.when || services.hasWhen(raw)) return finishBooking(ws, c, bk.when || raw);
+        return say(ws, c, { type: 'text', text: L(c).book_when }, { product: pick[0].name });
+      }
+    } else {
+      const question = a.intents.some((i) => !['yes', 'ok', 'order', 'thanks', 'greeting'].includes(i));
+      if (services.hasWhen(raw) || (!question && raw.length <= 80 && /\d/.test(raw))) return finishBooking(ws, c, raw);
+    }
+    // otherwise it's a question: answer it below and keep the booking open
   }
 
   // 4. Your own flows (lowest priority number first)
@@ -507,6 +612,10 @@ async function converse(ws, c, raw, button, first) {
   const gcustom = (ws.faq || []).find((x) => x.intent === 'custom' && x.words && nlu.matchesWords(a, x.words));
   if (gcustom) return sendAnswer(ws, c, gcustom);
 
+  // Service businesses: "book an appointment (for Saturday)" → start the appointment request
+  if (c._svc && has('order') && !a.intents.some((i) => ['price', 'stock'].includes(i)))
+    return startBooking(ws, c, mentioned || ctx || null, raw);
+
   // 7. Questions about a product: price, size, colour, stock, photos, order, delivery…
   const productQs = a.intents.filter(
     (i) =>
@@ -534,7 +643,7 @@ async function converse(ws, c, raw, button, first) {
           button: L(c).choose,
           sections: [
             {
-              title: 'Products',
+              title: L(c).list_section || 'Products',
               rows: found.slice(0, 10).map((p) => ({
                 id: `p:${p.id}`,
                 title: p.name.slice(0, 24),
@@ -585,7 +694,7 @@ async function converse(ws, c, raw, button, first) {
         button: L(c).choose,
         sections: [
           {
-            title: 'Products',
+            title: L(c).list_section || 'Products',
             rows: found.slice(0, 10).map((p) => ({
               id: `p:${p.id}`,
               title: p.name.slice(0, 24),
@@ -669,8 +778,9 @@ function handle(ws, contactId, { text = '', button = null, first = false }) {
   });
 }
 
-/** A cart sent from the WhatsApp catalog: hot lead, tagged, handed to you, confirmed to the customer. */
-function order(ws, contactId, cart) {
+/** A cart sent from the WhatsApp catalog: hot lead, tagged, handed to you, confirmed to the customer.
+ *  (Named cartOrder: a second function called "order" here would silently replace the one above.) */
+function cartOrder(ws, contactId, cart) {
   return enqueue(`${ws.id}:${contactId}`, async () => {
     const c = ws.contact(contactId);
     if (!c) return;
@@ -708,4 +818,4 @@ async function simulate(ws, c, { text = '', button = null }) {
   return out;
 }
 
-module.exports = { handle, simulate, sendProduct, order };
+module.exports = { handle, simulate, sendProduct, order: cartOrder };

@@ -17,13 +17,18 @@ function productGaps(p) {
 views.products = async () => {
   $('#view').innerHTML = page(
     pageHead(
-      'Products',
-      'What the bot sends when a customer asks: photo, price, details, your voice note and order buttons.',
-      isAgent() ? '' : `<button class="btn primary" id="addP">${ic('plus', 'sm')} Add product</button>`,
+      PS('Products', 'Services'),
+      PS(
+        'What the bot sends when a customer asks: photo, price, details, your voice note and order buttons.',
+        'Your treatments and services with their fees. The bot answers questions about them and takes appointment requests.',
+      ),
+      isAgent()
+        ? ''
+        : `<button class="btn primary" id="addP">${ic('plus', 'sm')} ${PS('Add product', 'Add service')}</button>`,
     ),
     `${tabBar(
       [
-        ['list', 'bag', 'Products'],
+        ['list', 'bag', PS('Products', 'Services')],
         ['catalog', 'grid', 'WhatsApp Catalog'],
       ],
       productsTab,
@@ -113,7 +118,9 @@ views.products = async () => {
         </div></div>`;
         })
         .join('') +
-      (isAgent() ? '' : `<button class="add-card" id="addP2"><div>${ic('plus', 'xl')}Add a product</div></button>`);
+      (isAgent()
+        ? ''
+        : `<button class="add-card" id="addP2"><div>${ic('plus', 'xl')}${PS('Add a product', 'Add a service')}</div></button>`);
     if ($('#addP2')) $('#addP2').onclick = () => productModal({ active: true, answers: [] });
     $$('[data-edit]', root).forEach(
       (b) => (b.onclick = () => productModal(products.find((p) => p.id === Number(b.dataset.edit)))),
@@ -123,7 +130,7 @@ views.products = async () => {
         (b.onclick = async () => {
           const p = products.find((x) => x.id === Number(b.dataset.del));
           if (
-            !(await ask('Delete product?', `The bot will stop sending <b>${esc(p.name)}</b>.`, {
+            !(await ask(PS('Delete product?', 'Delete service?'), `The bot will stop sending <b>${esc(p.name)}</b>.`, {
               ok: 'Delete',
               danger: true,
             }))
@@ -331,7 +338,7 @@ function productModal(p) {
   };
   const s = modal({
     wide: true,
-    title: p.id ? `Edit · ${esc(p.name)}` : 'New product',
+    title: p.id ? `Edit · ${esc(p.name)}` : PS('New product', 'New service'),
     body: `${tabBar(
       [
         ['details', 'edit', 'Details'],
@@ -343,11 +350,11 @@ function productModal(p) {
     <form id="pForm" novalidate>
       <div data-panel="details">
         <div class="grid2">
-          <label class="field"><span>Name</span><input name="name" required value="${esc(p.name || '')}" placeholder="e.g. Kasavu Saree">${hint('Shown in the product list and in bold on the photo caption.')}</label>
-          <label class="field"><span>Price</span><input name="price" value="${esc(p.price || '')}" placeholder="e.g. ₹2,499">${hint('Exactly as customers should see it. Leave empty if it varies.')}</label>
+          <label class="field"><span>Name</span><input name="name" required value="${esc(p.name || '')}" placeholder="${PS('e.g. Kasavu Saree', 'e.g. Back & Neck Pain Therapy')}">${hint('Shown in the product list and in bold on the photo caption.')}</label>
+          <label class="field"><span>${PS('Price', 'Fee')}</span><input name="price" value="${esc(p.price || '')}" placeholder="${PS('e.g. ₹2,499', 'e.g. ₹800 per session')}">${hint('Exactly as customers should see it. Leave empty if it varies.')}</label>
         </div>
         <label class="field"><span>Description</span><textarea name="description" rows="3" placeholder="Pure silk · 6.3 m with blouse piece · free delivery">${esc(p.description || '')}</textarea>${hint('Sent with the photo: material, size, what is included.')}</label>
-        <label class="field"><span>Keywords <em>comma separated</em></span><input name="keywords" value="${esc(p.keywords || '')}" placeholder="red saree, silk saree, സാരി, साड़ी, ساري">${hint('Other names customers use for this product — in any language. The name and SKU are always matched.')}</label>
+        <label class="field"><span>Keywords <em>comma separated</em></span><input name="keywords" value="${esc(p.keywords || '')}" placeholder="${PS('red saree, silk saree, സാരി, साड़ी, ساري', 'back pain, neck pain, നടുവേദന, कमर दर्द')}">${hint('Other names customers use for this product — in any language. The name and SKU are always matched.')}</label>
         <div class="grid2">
           <label class="field"><span>SKU / code <em>optional</em></span><input name="sku" value="${esc(p.sku || '')}">${hint('Your product code. Customers can type it too.')}</label>
           <label class="field"><span>Link <em>optional</em></span><input name="link" value="${esc(p.link || '')}" placeholder="https://">${hint('Product page or payment link, added under the description.')}</label>
@@ -373,7 +380,7 @@ function productModal(p) {
       </div>
       <p class="err" id="pErr"></p>
     </form>`,
-    foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="pSave">${ic('check', 'sm')} Save product</button>`,
+    foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="pSave">${ic('check', 'sm')} ${PS('Save product', 'Save service')}</button>`,
   });
   $('.tabs', s).classList.add('in-modal');
   bindTabs(s)('details');
@@ -429,7 +436,7 @@ function productModal(p) {
     if (!form.name.value.trim()) {
       $('.tabs [data-tab=details]', s).click();
       form.name.focus();
-      $('#pErr', s).textContent = 'Give the product a name.';
+      $('#pErr', s).textContent = PS('Give the product a name.', 'Give the service a name.');
       return;
     }
     const fd = new FormData(form);
