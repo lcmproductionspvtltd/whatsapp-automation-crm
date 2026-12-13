@@ -281,9 +281,16 @@ const PHASES = {
   2: ['Meta Business Suite', 'shield', 'Meta'],
   3: ['Connect WhatsApp', 'plug', 'Connect'],
   4: ['Teach the bot', 'bot', 'Bot'],
-  5: ['Optional: keep the WhatsApp Business app (coexistence)', 'phone', 'Extras'],
+  5: ['Keep the WhatsApp Business app (coexistence)', 'phone', 'Extras'],
 };
-let setupPhase = Number(recall('setup', 0)) || null; // phase shown in Setup (null = the one with the next step)
+// Where you are in the wizard: a step id, 'finish', or null (= the next step still to do)
+let setupAt = recall('setupStep', null);
+const setupGo = (at) => {
+  setupAt = at;
+  remember('setupStep', at);
+  views.setup().then(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+};
+const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
 
 views.setup = async () => {
   $('#view').innerHTML = page('', loading(), true);
@@ -295,129 +302,147 @@ views.setup = async () => {
   }
   const steps = setupSteps(d);
   const required = steps.filter((s) => !s.optional);
-  const doneCount = required.filter((s) => d.done[s.id]).length;
+  const isDone = (s) => Boolean(d.done[s.id]);
+  const doneCount = required.filter(isDone).length;
   const pct = Math.round((doneCount / required.length) * 100);
-  const next = required.find((s) => !d.done[s.id]); // the next step that still has to be done
+  const next = required.find((s) => !isDone(s)); // the next step that still has to be done
   const finished = !next;
 
-  const stepHtml = (s, n) => {
-    const done = Boolean(d.done[s.id]);
-    const buttons = s.actions
-      .map((a, i) =>
-        a.href
-          ? `<a class="btn sm" href="${a.href}" target="_blank" rel="noopener">${ic('external', 'sm')} ${a.label}</a>`
-          : `<button type="button" class="btn sm ${i === 0 && !done ? 'primary' : ''}" data-act="${s.id}:${i}">${a.copy ? ic('copy', 'sm') : ''} ${a.label}</button>`,
-      )
-      .join('');
-    return `
-      <details class="step ${done ? 'done' : ''}" ${s === next ? 'open' : ''} id="step-${s.id}">
-        <summary>
-          <span class="step-n">${done ? ic('check', 'sm') : n}</span>
-          <span class="grow"><b>${s.title}</b><small>${s.why}</small></span>
-          ${done ? '<span class="pill">Done</span>' : s.optional ? '<span class="pill gray">Optional</span>' : s.auto ? '<span class="pill gray">Checks itself</span>' : '<span class="pill amber">To do</span>'}
-        </summary>
-        <ol class="step-how">${s.how.map((h) => `<li>${h}</li>`).join('')}</ol>
-        <div class="row wrap step-actions">${buttons}
-          ${s.auto ? '' : `<label class="switch" style="margin:0 0 0 auto"><input type="checkbox" data-mark="${s.id}" ${d.done[s.id] ? 'checked' : ''}><span>Mark as done</span></label>`}
-        </div>
-      </details>`;
-  };
+  // which screen: a step, or the finish screen
+  let at = setupAt;
+  if (at !== 'finish' && !steps.some((s) => s.id === at)) at = finished ? 'finish' : next.id;
+  const idx = steps.findIndex((s) => s.id === at);
+  const cur = steps[idx];
 
-  // number the steps once, across phases
-  const numbers = {};
-  steps.forEach((s, i) => (numbers[s.id] = i + 1));
+  // ---------- the step bar: every step as a numbered dot, grouped by phase ----------
   const phases = [...new Set(steps.map((s) => s.phase))];
-  const phaseDone = (ph) => steps.filter((s) => s.phase === ph).every((s) => d.done[s.id] || s.optional);
-  // "2/3" counts the required steps; optional ones are mentioned separately
-  const phaseCount = (ph) => {
-    const all = steps.filter((s) => s.phase === ph);
-    const req = all.filter((s) => !s.optional);
-    const opt = all.length - req.length;
-    if (!req.length) return 'optional';
-    return `${req.filter((s) => d.done[s.id]).length}/${req.length}${opt ? ` · +${opt} optional` : ''}`;
-  };
-  const showPhase = setupPhase && phases.includes(setupPhase) ? setupPhase : next ? next.phase : phases[0];
-  const last = phases.indexOf(showPhase) === phases.length - 1;
-  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
-  const top = finished
-    ? `<div class="card setup-done">
-        <div class="sd-icon">🎉</div>
-        <div class="grow"><h2>Setup complete — your WhatsApp bot is live</h2>
+  const bar = `<nav class="wiz-bar" aria-label="Setup steps">${phases
+    .map(
+      (ph) => `<div class="wiz-group ${cur && cur.phase === ph ? 'on' : ''}">
+        <small>${ic(PHASES[ph][1], 'xs')} ${PHASES[ph][2]}</small>
+        <div class="wiz-dots">${steps
+          .filter((s) => s.phase === ph)
+          .map((s) => {
+            const n = steps.indexOf(s) + 1;
+            const cls = [isDone(s) ? 'done' : '', s === cur ? 'on' : '', s.optional ? 'opt' : ''].join(' ');
+            return `<button type="button" class="wiz-dot ${cls}" data-step="${s.id}" title="${n}. ${esc(s.title.replace(/<[^>]+>/g, ''))}${isDone(s) ? ' — done' : s.optional ? ' — optional' : ''}" aria-label="Step ${n}: ${esc(s.title)}" ${s === cur ? 'aria-current="step"' : ''}>${isDone(s) ? ic('check', 'xs') : n}</button>`;
+          })
+          .join('')}</div></div>`,
+    )
+    .join('')}
+    <div class="wiz-group ${at === 'finish' ? 'on' : ''}"><small>${ic('check', 'xs')} Finish</small>
+      <div class="wiz-dots"><button type="button" class="wiz-dot fin ${finished ? 'done' : ''} ${at === 'finish' ? 'on' : ''}" data-step="finish" title="Finish">${ic('check', 'xs')}</button></div></div>
+  </nav>`;
+
+  const progress = `<div class="wiz-progress">
+      <div class="row"><b class="grow">${finished ? 'All required steps done' : `${doneCount} of ${required.length} required steps done`}</b><b class="pct">${pct}%</b></div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      ${d.last_webhook_at ? `<p class="muted small" style="margin-top:6px">${ic('check', 'xs')} Last message from Meta: ${fmtWhen(d.last_webhook_at)}</p>` : ''}
+    </div>`;
+
+  let body;
+  if (at === 'finish') {
+    // ---------- finish screen ----------
+    const left = required.filter((s) => !isDone(s));
+    const extras = steps.filter((s) => s.optional);
+    const things = { services: ['service', 'services'], both: ['item', 'items'] }[d.business_type] || [
+      'product',
+      'products',
+    ];
+    const row = (s) =>
+      `<li class="${isDone(s) ? 'done' : ''}"><span class="fin-ic">${isDone(s) ? ic('check', 'xs') : steps.indexOf(s) + 1}</span>
+        <button type="button" class="link" data-step="${s.id}">${s.title}</button>${isDone(s) ? '' : s.optional ? '<span class="pill gray">Optional</span>' : '<span class="pill amber">To do</span>'}</li>`;
+    body = finished
+      ? `<div class="card wiz-card wiz-finish">
+          <div class="fin-badge">🎉</div>
+          <h2>Setup complete — your WhatsApp bot is live</h2>
           <p class="muted">${[
             d.display_phone ? `Connected to <b>${esc(d.display_phone)}</b>` : 'WhatsApp connected',
-            n(
-              d.counts.products,
-              ...({ services: ['service', 'services'], both: ['item', 'items'] }[d.business_type] || [
-                'product',
-                'products',
-              ]),
-            ),
-            n(d.counts.answers, 'answer', 'answers'),
-            d.counts.workflows ? n(d.counts.workflows, 'workflow on', 'workflows on') : '',
+            plural(d.counts.products, ...things),
+            plural(d.counts.answers, 'answer', 'answers'),
+            d.counts.workflows ? plural(d.counts.workflows, 'workflow on', 'workflows on') : '',
           ]
             .filter(Boolean)
-            .join(' · ')}${d.last_webhook_at ? ` · last message from Meta ${fmtWhen(d.last_webhook_at)}` : ''}</p>
-          <div class="row wrap" style="gap:8px;margin-top:12px">
+            .join(' · ')}</p>
+          <div class="row wrap fin-go">
             <button class="btn primary" data-goto="inbox">${ic('chat', 'sm')} Open Inbox</button>
             <button class="btn" data-goto="tester">${ic('play', 'sm')} Test your bot</button>
             <button class="btn" data-goto="workflows">${ic('flow', 'sm')} Workflows</button>
           </div>
-          <p class="muted small" style="margin:12px 0 0">Optional extras are still below — workflows, templates, catalog${d.business_type && d.business_type !== 'shop' ? ', opening hours' : ''}${d.owner ? ', one-click connect' : ''}.</p>
-        </div></div>`
-    : `<div class="card setup-progress">
-        <div class="row"><div class="grow"><b>${doneCount} of ${required.length} steps done</b>
-          <p class="muted small">Next: ${next.title}</p></div><b class="pct">${pct}%</b></div>
-        <div class="bar"><i style="width:${pct}%"></i></div>
-        ${d.last_webhook_at ? `<p class="muted small" style="margin-top:8px">${ic('check', 'xs')} Last message from Meta: ${fmtWhen(d.last_webhook_at)}</p>` : ''}
-      </div>`;
-  $('#view').innerHTML = page(
-    pageHead('Setup', 'From a fresh install to a live WhatsApp bot — one phase at a time.'),
-    `${top}
-      <ol class="phase-stepper">${phases
-        .map(
-          (
-            ph,
-            i,
-          ) => `<li><button type="button" class="ph ${ph === showPhase ? 'on' : ''} ${phaseDone(ph) ? 'done' : ''}" data-phase="${ph}">
-            <span class="ph-dot">${phaseDone(ph) ? ic('check', 'sm') : i + 1}</span><span class="ph-name"><b>${PHASES[ph][2]}</b><small>${phaseCount(ph)}</small></span></button></li>`,
-        )
-        .join('')}</ol>
-      <h3 class="phase">${ic(PHASES[showPhase][1], 'sm')} ${PHASES[showPhase][0]}</h3>
-      ${steps
-        .filter((s) => s.phase === showPhase)
-        .map((s) => stepHtml(s, numbers[s.id]))
-        .join('')}
-      <div class="row phase-nav">
-        ${phases.indexOf(showPhase) > 0 ? `<button class="btn" data-phase="${phases[phases.indexOf(showPhase) - 1]}">${ic('left', 'sm')} ${PHASES[phases[phases.indexOf(showPhase) - 1]][2]}</button>` : '<span></span>'}
+          <h4>Your steps</h4><ol class="fin-list">${required.map(row).join('')}</ol>
+          ${extras.length ? `<h4>Optional extras</h4><ol class="fin-list">${extras.map(row).join('')}</ol>` : ''}
+        </div>`
+      : `<div class="card wiz-card wiz-finish">
+          <div class="fin-badge todo">${ic('list')}</div>
+          <h2>Almost there — ${plural(left.length, 'step', 'steps')} left</h2>
+          <p class="muted">Finish ${left.length === 1 ? 'this step' : 'these steps'} and your bot goes live. Click one to open it.</p>
+          <ol class="fin-list">${left.map(row).join('')}</ol>
+          <div class="row wrap fin-go"><button class="btn primary" data-step="${next.id}">${ic('right', 'sm')} Continue with step ${steps.indexOf(next) + 1}</button></div>
+        </div>`;
+    body += `<div class="row wiz-nav static"><button class="btn" data-step="${steps[steps.length - 1].id}">${ic('left', 'sm')} Back</button><span></span></div>`;
+  } else {
+    // ---------- one step ----------
+    const done = isDone(cur);
+    const n = idx + 1;
+    const buttons = cur.actions
+      .map((a, i) =>
+        a.href
+          ? `<a class="btn" href="${a.href}" target="_blank" rel="noopener">${ic('external', 'sm')} ${a.label}</a>`
+          : `<button type="button" class="btn ${i === 0 && !done ? 'primary' : ''}" data-act="${i}">${a.copy ? ic('copy', 'sm') + ' ' : ''}${a.label}</button>`,
+      )
+      .join('');
+    const status = done
+      ? `<span class="pill">${ic('check', 'xs')} Done</span>`
+      : cur.auto
+        ? `<span class="pill gray">Ticks itself when done</span>`
+        : cur.optional
+          ? '<span class="pill gray">Optional</span>'
+          : '<span class="pill amber">To do</span>';
+    const prev = steps[idx - 1];
+    const after = steps[idx + 1];
+    const nextTarget = after ? after.id : 'finish';
+    const nextLabel = after ? `Next` : 'Finish';
+    // a step you tick yourself: "Done — next" ticks it and moves on
+    const manualOpen = !cur.auto && !done;
+    body = `<div class="card wiz-card" id="step-${cur.id}">
+        <div class="wiz-head">
+          <span class="wiz-n ${done ? 'done' : ''}">${done ? ic('check') : n}</span>
+          <div class="grow"><small class="muted">Step ${n} of ${steps.length} · ${PHASES[cur.phase][0]}${cur.optional ? ' · optional' : ''}</small>
+            <h2>${cur.title}</h2></div>
+          ${status}
+        </div>
+        <p class="wiz-why">${cur.why}</p>
+        <ol class="wiz-how">${cur.how.map((h) => `<li>${h}</li>`).join('')}</ol>
+        <div class="row wrap wiz-actions">${buttons}</div>
         ${
-          !last
-            ? `<button class="btn primary" data-phase="${phases[phases.indexOf(showPhase) + 1]}">${PHASES[phases[phases.indexOf(showPhase) + 1]][2]} ${ic('right', 'sm')}</button>`
-            : `<button class="btn primary" id="setupFinish">${ic('check', 'sm')} ${finished ? 'Setup complete' : 'Finish setup'}</button>`
+          cur.auto
+            ? done
+              ? ''
+              : `<p class="muted small wiz-hint">${ic('info', 'xs')} This step turns green by itself once it's done — come back any time.</p>`
+            : `<label class="switch wiz-mark"><input type="checkbox" data-mark="${cur.id}" ${done ? 'checked' : ''}><span>I've done this step</span></label>`
         }
       </div>
+      <div class="row wiz-nav">
+        ${prev ? `<button class="btn" data-step="${prev.id}">${ic('left', 'sm')} Back</button>` : '<span></span>'}
+        <span class="grow"></span>
+        ${cur.optional && !done ? `<button class="btn" data-step="${nextTarget}">Skip</button>` : ''}
+        ${
+          manualOpen
+            ? `<button class="btn primary" id="wizDoneNext" data-to="${nextTarget}">${ic('check', 'sm')} Done — ${after ? 'next' : 'finish'}</button>`
+            : `<button class="btn primary" data-step="${nextTarget}">${after ? '' : ic('check', 'sm') + ' '}${nextLabel} ${after ? ic('right', 'sm') : ''}</button>`
+        }
+      </div>`;
+  }
+
+  $('#view').innerHTML = page(
+    pageHead('Setup', 'From a fresh install to a live WhatsApp bot, one step at a time.'),
+    `${progress}${bar}${body}
       <div class="note" style="margin-top:22px">${ic('shield', 'sm')}<span>This CRM uses only Meta’s official WhatsApp Business Platform. It never logs in to WhatsApp Web or uses unofficial tools, follows the 24-hour rule and opt-outs, and limits bot messages — so your number stays in good standing.</span></div>`,
     true,
   );
-  // Finish: done → the "complete" card at the top; not yet → straight to the first step still to do
-  const fin = $('#setupFinish');
-  if (fin)
-    fin.onclick = () => {
-      if (finished) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return toast('Setup complete 🎉 Your WhatsApp bot is live');
-      }
-      const left = required.filter((s) => !d.done[s.id]);
-      toast(`${n(left.length, 'step', 'steps')} left — next: ${next.title}`, true);
-      setupPhase = next.phase;
-      remember('setup', setupPhase);
-      views.setup().then(() => {
-        const el = $('#step-' + next.id);
-        if (el) {
-          el.open = true;
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      });
-    };
+  $('.wiz-dot.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+
+  $$('[data-step]').forEach((b) => (b.onclick = () => setupGo(b.dataset.step)));
   $$('[data-goto]').forEach(
     (b) =>
       (b.onclick = () => {
@@ -430,19 +455,9 @@ views.setup = async () => {
         go(g);
       }),
   );
-  $$('[data-phase]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        setupPhase = Number(b.dataset.phase);
-        remember('setup', setupPhase);
-        views.setup();
-      }),
-  );
-
   $$('[data-act]').forEach((b) => {
     b.onclick = () => {
-      const [id, i] = b.dataset.act.split(':');
-      const a = steps.find((s) => s.id === id).actions[Number(i)];
+      const a = cur.actions[Number(b.dataset.act)];
       if (a.settings) return openSettings(a.settings);
       if (a.tab) automationTab = a.tab;
       if (a.productsTab) productsTab = a.productsTab;
@@ -455,14 +470,41 @@ views.setup = async () => {
         );
     };
   });
+  const mark = async (id, on) => api('setup_mark', { body: { step: id, done: on } });
   $$('[data-mark]').forEach((c) => {
     c.onchange = async () => {
       try {
-        await api('setup_mark', { body: { step: c.dataset.mark, done: c.checked } });
+        await mark(c.dataset.mark, c.checked);
         views.setup();
       } catch (e) {
         fail(e);
       }
     };
   });
+  const dn = $('#wizDoneNext');
+  if (dn)
+    dn.onclick = async () => {
+      dn.disabled = true;
+      try {
+        await mark(cur.id, true);
+        setupGo(dn.dataset.to);
+      } catch (e) {
+        dn.disabled = false;
+        fail(e);
+      }
+    };
 };
+
+// ← → move between steps on the Setup page (not while typing)
+document.addEventListener('keydown', (e) => {
+  if (current !== 'setup' || e.altKey || e.ctrlKey || e.metaKey || $('#modal:not(.hidden)')) return;
+  if (/input|textarea|select/i.test(document.activeElement?.tagName || '')) return;
+  const go =
+    e.key === 'ArrowRight' ? $('.wiz-nav .btn.primary') : e.key === 'ArrowLeft' ? $('.wiz-nav [data-step]') : null;
+  if (go && (e.key === 'ArrowRight' ? go.dataset.step || go.dataset.to : go.textContent.includes('Back'))) {
+    e.preventDefault();
+    if (go.id === 'wizDoneNext')
+      setupGo(go.dataset.to); // keys only move; ticking stays a click
+    else go.click();
+  }
+});
