@@ -5587,11 +5587,48 @@ body.fd-open {
   color: var(--text-2);
 }
 .wiz-how {
-  margin: 10px 0 0;
-  padding-left: 22px;
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
   display: grid;
-  gap: 9px;
+  gap: 0;
   line-height: 1.55;
+}
+.wiz-how li {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+.wiz-how li:last-child {
+  padding-bottom: 0;
+}
+/* thin line joining the numbers */
+.wiz-how li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 11px;
+  top: 26px;
+  bottom: 2px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.wiz-how li > div {
+  min-width: 0;
+  padding-top: 1px;
+}
+.wiz-k {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 13%, transparent);
 }
 .wiz-how a,
 .fin-list a {
@@ -5696,20 +5733,182 @@ body.fd-open {
   background: var(--brand);
   color: #fff;
 }
+/* phone-only header (ring + step strip) */
+.wiz-mini,
+.wiz-seg {
+  display: none;
+}
 @media (max-width: 768px) {
+  /* phone: compact header instead of the long title, progress bar and step bar */
+  #view:has(.wiz-mini) .page-head p,
+  .wiz-progress,
+  .wiz-bar {
+    display: none;
+  }
+  .wiz-mini {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    border-radius: 20px;
+    color: #fff;
+    background: linear-gradient(135deg, #0b8f6e, var(--brand) 55%, #25d9a8);
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--brand) 30%, transparent);
+  }
+  .wiz-mini .grow {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.25;
+  }
+  .wiz-mini .grow b {
+    font-size: 17px;
+  }
+  .wiz-mini .grow span {
+    font-weight: 600;
+    opacity: 0.95;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wiz-mini .grow small {
+    font-size: 12px;
+    opacity: 0.8;
+    margin-top: 2px;
+  }
+  .wiz-ring {
+    position: relative;
+    width: 56px;
+    height: 56px;
+    flex: none;
+  }
+  .wiz-ring svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+  .wiz-ring circle {
+    fill: none;
+    stroke-width: 5;
+  }
+  .wiz-ring .trk {
+    stroke: rgba(255, 255, 255, 0.25);
+  }
+  .wiz-ring .val {
+    stroke: #fff;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.5s;
+  }
+  .wiz-ring b {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 15px;
+    font-weight: 800;
+  }
+  .wiz-ring b small {
+    font-size: 9px;
+    margin-left: 1px;
+  }
+  .wiz-ring b {
+    grid-auto-flow: column;
+    place-content: center;
+    align-items: baseline;
+  }
+  /* the step strip: one tappable segment per step, phases separated by a gap */
+  .wiz-seg {
+    display: flex;
+    gap: 3px;
+    margin: 0 2px 14px;
+  }
+  .wiz-seg button {
+    flex: 1;
+    height: 8px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 99px;
+    background: var(--surface-3);
+    cursor: pointer;
+    position: relative;
+  }
+  /* bigger tap area than the 8px bar */
+  .wiz-seg button::after {
+    content: '';
+    position: absolute;
+    inset: -10px -1px;
+  }
+  .wiz-seg button.gap {
+    margin-left: 5px;
+  }
+  .wiz-seg button.opt {
+    background: repeating-linear-gradient(90deg, var(--surface-3) 0 3px, transparent 3px 5px);
+  }
+  .wiz-seg button.done {
+    background: var(--brand);
+  }
+  .wiz-seg button.on {
+    background: var(--brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 28%, transparent);
+    transform: scaleY(1.35);
+  }
+  .wiz-seg button.on:not(.done) {
+    background: color-mix(in srgb, var(--brand) 55%, transparent);
+  }
+  .wiz-seg button.fin {
+    flex: 0 0 18px;
+  }
   .wiz-card {
-    padding: 16px;
+    padding: 18px 16px;
+    border-radius: 20px;
+  }
+  .wiz-head {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .wiz-head small {
+    display: none;
   }
   .wiz-head h2 {
-    font-size: 17px;
+    margin: 0;
+    font-size: 19px;
+  }
+  .wiz-why {
+    margin-top: 8px;
+    font-size: 14.5px;
+  }
+  .wiz-how {
+    font-size: 14.5px;
+  }
+  .wiz-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .wiz-actions .btn {
+    justify-content: center;
+    min-height: 46px;
+  }
+  .wiz-mark {
+    font-size: 14.5px;
+  }
+  .wiz-finish h2 {
+    font-size: 19px;
+  }
+  .fin-go {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .fin-go .btn {
+    justify-content: center;
+    min-height: 46px;
   }
   .wiz-head > .pill {
     display: none;
   }
   .wiz-n {
-    width: 34px;
-    height: 34px;
-    font-size: 14px;
+    display: none;
   }
   .wiz-dot {
     width: 26px;
@@ -5738,5 +5937,20 @@ body.fd-open {
   }
   .wiz-nav .grow {
     display: none;
+  }
+}
+@media (max-width: 768px) {
+  #view:has(.wiz-mini) .page-head {
+    margin-bottom: 10px;
+  }
+  /* the Back / Next bar sits right on top of the bottom menu */
+  .page:has(.wiz-mini) {
+    padding-bottom: 0;
+  }
+  .page:has(.wiz-mini) > :last-child {
+    margin-bottom: 16px;
+  }
+  .wiz-ring b {
+    gap: 0;
   }
 }

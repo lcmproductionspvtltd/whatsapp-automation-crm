@@ -412,7 +412,7 @@ views.setup = async () => {
           ${status}
         </div>
         <p class="wiz-why">${cur.why}</p>
-        <ol class="wiz-how">${cur.how.map((h) => `<li>${h}</li>`).join('')}</ol>
+        <ol class="wiz-how">${cur.how.map((h, i) => `<li><span class="wiz-k">${i + 1}</span><div>${h}</div></li>`).join('')}</ol>
         <div class="row wrap wiz-actions">${buttons}</div>
         ${
           cur.auto
@@ -434,9 +434,30 @@ views.setup = async () => {
       </div>`;
   }
 
+  // ---------- phone header: progress ring + a step strip that fits the screen ----------
+  const R = 22;
+  const C = 2 * Math.PI * R;
+  const label = at === 'finish' ? (finished ? 'All done' : 'Finish') : `Step ${idx + 1} of ${steps.length}`;
+  const sub = at === 'finish' ? 'Setup' : PHASES[cur.phase][0];
+  const mini = `<div class="wiz-mini">
+      <div class="wiz-ring" aria-label="${pct}% done">
+        <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="${R}" class="trk"/><circle cx="26" cy="26" r="${R}" class="val" stroke-dasharray="${C}" stroke-dashoffset="${C - (C * pct) / 100}"/></svg>
+        <b>${pct}<small>%</small></b>
+      </div>
+      <div class="grow"><b>${label}</b><span>${sub}</span><small>${finished ? 'Every required step is done' : `${doneCount} of ${required.length} required steps done`}</small></div>
+    </div>
+    <div class="wiz-seg" role="list">${steps
+      .map(
+        (s, i) =>
+          `<button type="button" role="listitem" data-step="${s.id}" class="${[isDone(s) ? 'done' : '', s === cur ? 'on' : '', s.optional ? 'opt' : '', i && s.phase !== steps[i - 1].phase ? 'gap' : ''].join(' ')}" aria-label="Step ${i + 1}${isDone(s) ? ', done' : ''}"></button>`,
+      )
+      .join(
+        '',
+      )}<button type="button" data-step="finish" class="fin gap ${finished ? 'done' : ''} ${at === 'finish' ? 'on' : ''}" aria-label="Finish"></button></div>`;
+
   $('#view').innerHTML = page(
     pageHead('Setup', 'From a fresh install to a live WhatsApp bot, one step at a time.'),
-    `${progress}${bar}${body}
+    `${mini}${progress}${bar}${body}
       <div class="note" style="margin-top:22px">${ic('shield', 'sm')}<span>This CRM uses only Meta’s official WhatsApp Business Platform. It never logs in to WhatsApp Web or uses unofficial tools, follows the 24-hour rule and opt-outs, and limits bot messages — so your number stays in good standing.</span></div>`,
     true,
   );
