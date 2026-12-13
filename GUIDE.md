@@ -48,14 +48,14 @@ The live copy runs on Render and redeploys itself automatically every time new c
 
 **New service:** Render → New → Blueprint → pick the repo; for the free plan type `render-free.yaml` as the Blueprint Path. Render asks for `ADMIN_PASSWORD` — press Generate; that becomes the `admin` login and survives restarts.
 
-**Living with the free plan:** the server sleeps after 15 minutes without visits; the next WhatsApp message wakes it (the first reply can take about a minute) and it starts with an empty disk. Turn on **Cloud backup** so nothing is lost — every business account, chat, product, answer, voice note, appointment and setting is saved to a private GitHub repository a few minutes after changes and whenever Render stops the server, and loaded back automatically when it starts:
+**Living with the free plan:** the server sleeps after 15 minutes without visits; the next WhatsApp message wakes it (the first reply can take about a minute) and it starts with an empty disk. So download a backup regularly and restore it after a restart — or use the Starter plan with a disk, or run the app on your own computer, where nothing is wiped. **Backup & restore** (all inside the app, nothing is sent anywhere):
 
-1. On GitHub create a new **private** repository just for backups, e.g. `ibill-crm-data` (never the app's code repository).
-2. GitHub → Settings → Developer settings → **Fine-grained tokens** → Generate new token: Repository access = only that repository; Permissions → **Contents: Read and write**.
-3. In Render → your service → Environment add `BACKUP_GITHUB_REPO` = `your-name/ibill-crm-data` and `BACKUP_GITHUB_TOKEN` = the token, then Save. Render restarts the app.
-4. Open Accounts → **Cloud backup**: it shows *On*, the last save time and a **Back up now** button.
+1. **Settings → Backup & restore → Download backup** (each business): one compressed file (`.json.gz`) with the WhatsApp connection, contacts, all chats and messages, products and services, voice notes and files, answers, workflows, appointments and settings. Keep it on your computer, a pen drive or Google Drive.
+2. **Restore from file** in the same place loads it back — here, on another computer, or after a restart. Old `.json` backup files work too.
+3. **Download all chats (spreadsheet)**: every message of every chat (date, time, customer, phone, who sent it, the text) as a `.csv` file for Excel, Numbers or Google Sheets.
+4. **Accounts → Server backup** (owner): one file with every business, all logins and team members. **Restore server backup** replaces everything on the server — handy to move from Render to your own computer or to a new computer; everyone signs in again afterwards.
 
-The repository holds customer chats and WhatsApp tokens: keep it private and never share the token. The older way — `RESTORE_URL` / `RESTORE_TOKEN` with a downloaded backup file — still works.
+For experts: `RESTORE_URL` (and `RESTORE_TOKEN` for a private link) in Render's Environment loads a business backup file automatically on every start.
 
 The backup holds your WhatsApp token and customer chats — never put it anywhere public. For a business that depends on it, move to the Starter plan so nothing is wiped. Your other Render services (salonq, agentlabs, salon-assist and the database) are separate and are never touched by this one.
 
@@ -281,7 +281,7 @@ What the updater does:
 3. Permissions → Repository → **Contents: Read-only** → Generate, then copy it.
 4. Paste it into the updater when asked (it stays hidden). It is saved in the app folder as `.github-token`, readable only by you, and never uploaded.
 
-**Your data** — logins, chats, contacts, products, voice notes, settings — is saved automatically in `~/iBill-WhatsApp-CRM-Data` (Mac: `/Users/<you>/iBill-WhatsApp-CRM-Data`; Windows: `%USERPROFILE%\iBill-WhatsApp-CRM-Data`), never inside the app folder. Updating, moving or deleting the app never touches it. To move to another computer, copy that folder over and start the app there. Settings → Backup & restore also downloads and restores a single backup file.
+**Your data** — logins, chats, contacts, products, voice notes, settings — is saved automatically in `~/iBill-WhatsApp-CRM-Data` (Mac: `/Users/<you>/iBill-WhatsApp-CRM-Data`; Windows: `%USERPROFILE%\iBill-WhatsApp-CRM-Data`), never inside the app folder. Updating, moving or deleting the app never touches it. To move to another computer, copy that folder over and start the app there. Settings → Backup & restore also downloads and restores one business as a single file, and Accounts → Server backup does the same for every business at once.
 
 ## If the GitHub repository changes
 
@@ -310,7 +310,7 @@ What to do depends on the change; the updater reads its address from a file, so 
 | Messages don't arrive in the CRM | Check Meta's webhook Callback URL and Verify token match the Connect page, and that **messages** is subscribed. On a computer, the tunnel address changes at each restart — paste the new one. |
 | Bot doesn't reply | Settings → General: bot on; the chat isn't paused (press Resume bot); the customer hasn't opted out. |
 | Can't message a customer | More than 24 hours since their last message: send an approved template (Templates). |
-| Free Render copy lost its data | Expected on the free plan after sleep, restart or update; turn on Cloud backup (`BACKUP_GITHUB_REPO` + `BACKUP_GITHUB_TOKEN`) or move to Starter. |
+| Free Render copy lost its data | Expected on the free plan after sleep, restart or update; restore your latest backup (Settings → Backup & restore, or Accounts → Server backup) or move to Starter. |
 | “Too many attempts” at login | Wait 15 minutes; 10 wrong passwords lock that login from that address. |
 | AI doesn't answer | Settings → AI brain → Save & test AI shows the provider's error (key, credit, model). Check the daily limit. |
 | Connected app shows Failed | Integrations → Connected apps shows the reason; fix the link or token and press Test. |

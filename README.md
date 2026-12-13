@@ -53,14 +53,12 @@ The app has **no third-party npm packages** — nothing else needs updating. On 
 
 In Render: **New → Blueprint → this repo**, and for the free plan type `render-free.yaml` as the _Blueprint Path_.
 
-**Using the free plan:** Render asks for an `ADMIN_PASSWORD` — that becomes your login (user `admin`) and survives restarts. The free server sleeps after 15 minutes without visits; the next WhatsApp message wakes it (the first reply can take ~1 minute) and it starts with an empty disk. **Turn on Cloud backup so nothing is lost** (steps also on _Accounts → Cloud backup_):
+**Using the free plan:** Render asks for an `ADMIN_PASSWORD` — that becomes your login (user `admin`) and survives restarts. The free server sleeps after 15 minutes without visits; the next WhatsApp message wakes it (the first reply can take ~1 minute) and it starts with an empty disk — so download a backup regularly and restore it after a restart, or use the Starter plan with a disk (`render.yaml`), or run it on your own computer, where everything stays in `~/iBill-WhatsApp-CRM-Data`.
 
-1. On GitHub create a new **private** repository just for backups, e.g. `ibill-crm-data`.
-2. GitHub → Settings → Developer settings → **Fine-grained tokens** → Generate new token: _Repository access_ = only that repository, _Permissions_ → **Contents: Read and write**.
-3. In Render → your service → _Environment_ add `BACKUP_GITHUB_REPO` = `your-name/ibill-crm-data` and `BACKUP_GITHUB_TOKEN` = the token, then Save.
+**Backup & restore (all in the app, nothing sent anywhere):**
 
-From then on the whole server — every business account, chat, product, answer, voice note, appointment and setting — is saved (compressed) to that repository a few minutes after changes and whenever Render stops the server, and loaded back automatically when it starts. The repository holds customer chats and WhatsApp tokens, so keep it private and never share the token.
-(Older way, still supported: `RESTORE_URL` / `RESTORE_TOKEN` reload one account from a downloaded backup file.)
+- _Settings → Backup & restore_ (each business): **Download backup** — one compressed file (`.json.gz`) with the WhatsApp connection, contacts, all chats and messages, products and services, voice notes and files, answers, workflows, appointments and settings. **Restore from file** loads it back, here or on another computer (old `.json` backups work too). **Download all chats** — every message as a spreadsheet file (`.csv`) for Excel, Numbers or Google Sheets.
+- _Accounts → Server backup_ (owner): one file with every business, all logins and team members — to move to a new computer or host. **Restore server backup** replaces everything on the server; everyone signs in again.
 
 ---
 
@@ -133,8 +131,7 @@ src/
   store.js                    JSON-file storage (atomic writes, in-memory cache)
   workspace.js                One account's data + all default settings
   auth.js                     Accounts, passwords (scrypt), sessions, first admin
-  backup.js                   Backup / restore of an account (also auto-restore from RESTORE_URL)
-  cloud-backup.js             Whole-server backup to a private GitHub repo (BACKUP_GITHUB_*)
+  backup.js                   Backup / restore of a business or the whole server (compressed files)
   tunnel.js                   Desktop hosting over the internet (Cloudflare quick tunnel)
   util.js                     Small shared helpers (file types, text normalising)
   api/
@@ -177,7 +174,6 @@ data/                         Created at runtime: accounts, settings, chats, upl
 | `PORT`                                                                                                     | `3000`                 | Web server port                                                                                |
 | `DATA_DIR`                                                                                                 | `./data`               | Where all data is stored. Back up this folder.                                                 |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD`                                                                        | `admin` / `Admin@1234` | Owner login on a fresh install. If `ADMIN_PASSWORD` is set there is no forced password change. |
-| `BACKUP_GITHUB_REPO` / `BACKUP_GITHUB_TOKEN` | — | Cloud backup of the whole server to a private GitHub repository (see _Using the free plan_). Optional `BACKUP_GITHUB_PATH`, `BACKUP_GITHUB_BRANCH` |
 | `RESTORE_URL` / `RESTORE_TOKEN`                                                                            | —                      | On a fresh start, load the owner's data from this backup file (free hosts without a disk)      |
 | `WA_PHONE_NUMBER_ID`, `WA_WABA_ID`, `WA_ACCESS_TOKEN`, `WA_APP_SECRET`, `WA_VERIFY_TOKEN`, `BUSINESS_NAME` | —                      | Optional: WhatsApp connection from the environment (only fills empty settings)                 |
 | `PUBLIC_URL`                                                                                               | (auto)                 | Fixed public address shown as the webhook URL                                                  |

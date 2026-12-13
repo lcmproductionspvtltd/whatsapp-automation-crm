@@ -249,9 +249,14 @@ function reloadWs(id) {
   cache.delete(id);
 }
 
+// Forget every workspace held in memory (after a server restore)
+function forgetAll() {
+  cache.clear();
+}
+
 function deleteWs(id) {
   cache.delete(Number(id));
   store.removeDir(`ws/${Number(id)}`);
 }
 
-module.exports = { getWs, initWs, deleteWs, reloadWs, applyEnv, DEFAULTS, SECRET_KEYS };
+module.exports = { getWs, initWs, deleteWs, reloadWs, forgetAll, applyEnv, DEFAULTS, SECRET_KEYS };

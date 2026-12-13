@@ -78,19 +78,18 @@ function forget(rel) {
     }
 }
 
-// Work to finish before the process stops (e.g. the cloud backup), at most 20 seconds
-const shutdownHooks = [];
-const onShutdown = (fn) => shutdownHooks.push(fn);
-let stopping = false;
+// Drop everything cached (after the whole data folder was replaced by a server restore)
+function forgetAll() {
+  for (const t of timers.values()) clearTimeout(t);
+  timers.clear();
+  cache.clear();
+}
+
 for (const sig of ['SIGINT', 'SIGTERM'])
-  process.on(sig, async () => {
-    if (stopping) return;
-    stopping = true;
+  process.on(sig, () => {
     flushAll();
-    const limit = new Promise((r) => setTimeout(r, 20000).unref());
-    await Promise.race([Promise.allSettled(shutdownHooks.map((fn) => fn())), limit]);
     process.exit(0);
   });
 process.on('exit', flushAll);
 
-module.exports = { DATA_DIR, load, save, remove, removeDir, flushAll, forget, onShutdown };
+module.exports = { DATA_DIR, load, save, remove, removeDir, flushAll, forget, forgetAll };

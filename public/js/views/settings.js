@@ -288,11 +288,12 @@ views.options = async () => {
         ${hint('Android: Chrome → Install. iPhone/iPad: Safari → Share → Add to Home Screen. Windows/Mac: Chrome or Edge → Install; Safari → File → Add to Dock.')}
         <div class="row" style="margin-top:14px"><button class="btn primary hidden" data-install id="sInstall">${ic('download', 'sm')} Install app</button></div>
       </div>
-      <div class="card ${me.workspace_id ? 'hidden' : ''}"><div class="card-head"><div class="ico">${ic('download')}</div><div class="grow"><h3>Backup &amp; restore</h3><p class="muted small">One file with everything: connection, contacts, chats, products, voice notes, answers, settings.</p></div></div>
-        ${hint("Download a backup after changing products or answers. On a free host without a disk (like Render's free plan) data is wiped when the server restarts — restore this file afterwards.")}
+      <div class="card ${me.workspace_id ? 'hidden' : ''}"><div class="card-head"><div class="ico">${ic('download')}</div><div class="grow"><h3>Backup &amp; restore</h3><p class="muted small">One file with everything of this business: WhatsApp connection, contacts, all chats and messages, products and services, voice notes and files, answers, workflows, appointments and settings.</p></div></div>
+        ${hint('Keep the file somewhere safe (your computer, a pen drive, Google Drive). Restore it here — on this or another computer, or after moving to a new host. Nothing is sent anywhere.')}
         <div class="row wrap" style="margin-top:14px;gap:10px">
-          <a class="btn primary" href="${window.DEMO_API ? '#options' : '/api/backup'}">${ic('download', 'sm')} Download backup</a>
-          <label class="btn">${ic('upload', 'sm')} Restore from file<input type="file" id="restoreFile" accept=".json,application/json" hidden></label>
+          <a class="btn primary" href="${window.DEMO_API ? '#options' : '/api/backup'}" download>${ic('download', 'sm')} Download backup</a>
+          <label class="btn">${ic('upload', 'sm')} Restore from file<input type="file" id="restoreFile" accept=".gz,.json,application/gzip,application/json" hidden></label>
+          <a class="btn" href="${window.DEMO_API ? '#options' : '/api/export_chats'}" download title="Every message of every chat — opens in Excel, Numbers or Google Sheets">${ic('chat', 'sm')} Download all chats (spreadsheet)</a>
         </div>
       </div>
     </div></div>`,

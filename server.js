@@ -249,12 +249,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 let LOCAL_KEY = '';
-const cloud = require('./src/cloud-backup');
 
 (async () => {
-  // Hosts without a disk (Render free plan) start empty: load the last cloud backup first
-  await cloud.restoreIfEmpty();
-
   // Fresh install: create the admin login
   const admin = auth.ensureAdmin();
   const owner = admin || auth.accounts().list.find((a) => a.role === 'owner');
@@ -292,6 +288,5 @@ const cloud = require('./src/cloud-backup');
     }
   });
 
-  cloud.start();
   require('./src/automation/workflows').startClock(); // timed workflows: reminders, follow-ups, broadcasts
 })();

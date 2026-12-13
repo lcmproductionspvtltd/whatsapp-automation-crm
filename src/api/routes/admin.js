@@ -142,18 +142,34 @@ module.exports = {
     return { ok: true };
   },
 
-  // Cloud backup to a private GitHub repository (for hosts without a disk, e.g. Render free plan)
-  'GET cloud_backup': ({ acc }) => {
+  // Owner: one file with the whole server — every business, all logins and team members
+  'GET server_backup': ({ acc, res }) => {
     if (!isOwner(acc)) fail('Only the owner can do this', 403);
-    return require('../../cloud-backup').status();
+    const backup = require('../../backup');
+    let file;
+    try {
+      file = backup.encode(backup.packServer());
+    } catch (e) {
+      fail(e.message);
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    res.writeHead(200, {
+      'Content-Type': 'application/gzip',
+      'Content-Length': file.length,
+      'Content-Disposition': `attachment; filename="ibill-crm-server-backup-${day}.json.gz"`,
+    });
+    res.end(file);
   },
-  'POST cloud_backup_now': async ({ acc }) => {
+  'POST server_restore': ({ acc, raw }) => {
     if (!isOwner(acc)) fail('Only the owner can do this', 403);
-    const cb = require('../../cloud-backup');
-    if (!cb.status().enabled) fail('Cloud backup is not set up yet (see the steps on this card).');
-    await cb.save(true);
-    const st = cb.status();
-    if (st.last_error) fail(st.last_error);
-    return { ok: true, ...st };
+    const backup = require('../../backup');
+    let files;
+    try {
+      files = backup.unpackServer(backup.decode(raw));
+    } catch (e) {
+      fail(e.message);
+    }
+    // logins come from the backup now: everyone signs in again
+    return { ok: true, files, businesses: auth.businesses().length };
   },
 };

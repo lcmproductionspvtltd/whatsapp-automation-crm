@@ -77,6 +77,7 @@ const MANAGER_DENY = new Set([
   'POST platform_ai_test',
   'GET backup',
   'POST restore',
+  'GET export_chats',
   'POST contact_delete',
   'GET accounts',
   'POST account_create',

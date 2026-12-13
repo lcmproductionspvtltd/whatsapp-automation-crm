@@ -4,10 +4,8 @@
 # Free instances have no disk: the server's files are wiped when it sleeps (after 15 min without visits)
 # or redeploys. So:
 #   • ADMIN_PASSWORD keeps your login the same after every restart (you type it in Render, it's never in the code).
-#   • BACKUP_GITHUB_REPO + BACKUP_GITHUB_TOKEN (recommended): everything is saved to a PRIVATE GitHub
-#     repository a few minutes after changes and when the server stops, and loaded back on every start —
-#     so nothing is lost. Steps: Accounts → Cloud backup in the app.
-#   • Or use render.yaml (Starter plan + disk) to keep everything on the server itself.
+#   • Download a backup in the app (Settings → Backup & restore, or Accounts → Server backup) and restore
+#     it after a restart — or use render.yaml (Starter plan + disk), or run it on your own computer.
 services:
   - type: web
     name: whatsapp-automation-crm
@@ -22,7 +20,3 @@ services:
         value: "22"
       - key: ADMIN_PASSWORD
         sync: false          # Render asks you for it when you create the service
-      - key: BACKUP_GITHUB_REPO
-        sync: false          # owner/repo of a private repository for backups (optional)
-      - key: BACKUP_GITHUB_TOKEN
-        sync: false          # fine-grained token: that repository only, Contents read & write (optional)

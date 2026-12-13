@@ -12,7 +12,7 @@ views.accounts = async () => {
     `<div class="card" style="margin-bottom:16px;padding:6px 20px 18px"><label class="switch"><input type="checkbox" id="allowSignup"><span>Open sign-up<small>Anyone can create an account from the login page</small></span></label></div>
      <div class="card" id="metaCard" style="margin-bottom:16px">${loading()}</div>
      <div class="card" id="aiCard" style="margin-bottom:16px">${loading()}</div>
-     <div class="card" id="cloudCard" style="margin-bottom:16px">${loading()}</div>
+     <div class="card" id="serverBackup" style="margin-bottom:16px"></div>
      <div id="alist">${loading()}</div>`,
   );
   api('platform')
@@ -38,7 +38,7 @@ views.accounts = async () => {
           }),
       );
       drawSharedAi(P.ai);
-      drawCloudBackup();
+      drawServerBackup();
       $('#pForm2').onsubmit = async (e) => {
         e.preventDefault();
         try {
@@ -197,43 +197,31 @@ async function drawSharedAi(A) {
   };
 }
 
-// Owner: cloud backup to a private GitHub repository — keeps data safe on hosts without a disk
-async function drawCloudBackup() {
-  const box = $('#cloudCard');
+// Owner: the whole server in one file — every business, all logins and team members
+function drawServerBackup() {
+  const box = $('#serverBackup');
   if (!box) return;
-  let st;
-  try {
-    st = await api('cloud_backup');
-  } catch (e) {
-    box.innerHTML = '';
-    return;
-  }
-  const ago = (t) => (t ? `${fmtDay(t)} ${fmtTime(t)}` : '');
-  box.innerHTML = `<div class="card-head"><div class="ico">${ic('shield')}</div><div class="grow"><h3>Cloud backup</h3><p class="muted small">For hosting without a disk (Render's free plan wipes files on every restart). Everything — accounts, chats, products, answers, voice notes — is saved to a private GitHub repository a few minutes after changes and when the server stops, and loaded back when it starts.</p></div>
-      ${st.enabled ? `<span class="pill ${st.last_error ? 'red' : ''}">${st.last_error ? 'Problem' : 'On'}</span>` : '<span class="pill gray">Off</span>'}</div>
-    ${
-      st.enabled
-        ? `<div class="plain-list"><div>Saving to <code>${esc(st.repo)}</code> · <code>${esc(st.file)}</code></div>
-           ${st.last_ok ? `<div>Last saved ${esc(ago(st.last_ok))} · ${Math.max(1, Math.round(st.bytes / 1024))} KB</div>` : '<div>Not saved yet — it saves a few minutes after the next change.</div>'}
-           ${st.restored ? `<div>Restored at start-up from the backup of ${esc(ago(st.restored.from))}</div>` : ''}
-           ${st.last_error ? `<div style="color:var(--red)">${esc(st.last_error)}</div>` : ''}</div>
-           <div class="row wrap" style="gap:8px;margin-top:12px"><button class="btn" id="cloudNow">${ic('refresh', 'sm')} Back up now</button></div>`
-        : `<ol class="steps-list">
-            <li>On GitHub create a new <b>private</b> repository, e.g. <code>ibill-crm-data</code> (only for backups — never the app's code repository).</li>
-            <li>GitHub → Settings → Developer settings → <b>Fine-grained tokens</b> → Generate: only that repository, <b>Contents: Read and write</b>.</li>
-            <li>In Render → your service → <b>Environment</b>, add <code>BACKUP_GITHUB_REPO</code> = <code>owner/ibill-crm-data</code> and <code>BACKUP_GITHUB_TOKEN</code> = the token, then Save.</li>
-            <li>Render restarts the app; this card then shows <b>On</b>. Keep the repository private — it holds customer chats and your WhatsApp token.</li></ol>`
-    }`;
-  const now = $('#cloudNow');
-  if (now)
-    now.onclick = async () => {
-      now.disabled = true;
-      try {
-        await api('cloud_backup_now', { body: {} });
-        toast('Backed up ✅');
-      } catch (e) {
-        fail(e);
-      }
-      drawCloudBackup();
-    };
+  box.innerHTML = `<div class="card-head"><div class="ico">${ic('download')}</div><div class="grow"><h3>Server backup</h3><p class="muted small">One file with <b>every business</b> on this server — logins, team members, WhatsApp connections, all chats, products, answers, workflows and settings. Use it to move to a new computer or host, or to keep a copy. Each business can also back up only its own data in Settings → Backup &amp; restore.</p></div></div>
+    <div class="row wrap" style="gap:10px;margin-top:12px">
+      <a class="btn primary" href="/api/server_backup" download>${ic('download', 'sm')} Download server backup</a>
+      <label class="btn">${ic('upload', 'sm')} Restore server backup<input type="file" id="serverRestore" accept=".gz,.json,application/gzip,application/json" hidden></label>
+    </div>`;
+  $('#serverRestore').onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const yes = await ask(
+      'Replace everything on this server?',
+      `All businesses, logins, chats and settings here will be replaced with <b>${esc(file.name)}</b>. Logins come from the backup — everyone signs in again afterwards. Download a server backup first if you want to keep what is here now.`,
+      { ok: 'Replace everything', danger: true },
+    );
+    if (!yes) return;
+    try {
+      const r = await api('server_restore', { raw: file });
+      toast(`Restored ${r.businesses} businesses — please sign in again`);
+      setTimeout(() => location.reload(), 1200);
+    } catch (err) {
+      fail(err);
+    }
+  };
 }
