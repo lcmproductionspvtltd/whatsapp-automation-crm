@@ -6,6 +6,22 @@
 // Reply wording that replaces the shop wording (per language; anything missing uses the shop bank)
 const SVC = {
   en: {
+    appt_ok:
+      '✅ Your appointment is confirmed, {{name}}:\n📅 *{{product}}* — *{{when}}*\nSee you then! Reply here if you need to change it.',
+    appt_cancel:
+      '❌ Your appointment for *{{product}}* on *{{when}}* has been cancelled. Reply here if you would like a new time 🙏',
+    appt_moved:
+      "🔁 Your appointment has been moved:\n📅 *{{product}}* — *{{when}}*\nReply here if this time doesn't suit you.",
+    book_confirmed:
+      "You're booked, {{name}} ✅\n📅 *{{product}}* — *{{when}}*\nSee you then! Reply here if you need to change it.",
+    book_pick: 'Here are the free times{{day}} — tap one, or type another day and time 📅',
+    book_closed_day: "We're closed on {{day}} 🙏 Our hours: {{hours}}.",
+    book_closed_time: 'That time is outside our hours ({{hours}}) 🙏',
+    book_full: '*{{when}}* is already booked 🙏',
+    book_past: 'That time has already passed 🙂',
+    book_none:
+      "Sorry, there are no free slots in the next 2 weeks 🙏 I've asked our team to contact you to find a time.",
+    b_times: 'Free times',
     ask_which: ['Sure! Which treatment or service are you asking about? 😊'],
     which_one: 'I found a few services for that 😊 Which one do you mean?',
     unavailable: 'Sorry, that service is not available right now 🙏',
@@ -28,6 +44,21 @@ const SVC = {
       "I'm sorry you're going through this 🙏 I've alerted our team to contact you right away.\nIf this is a medical emergency, please call *{{emergency}}* or go to the nearest hospital.",
   },
   ml: {
+    appt_ok:
+      '✅ നിങ്ങളുടെ അപ്പോയിന്റ്മെന്റ് ഉറപ്പായി, {{name}}:\n📅 *{{product}}* — *{{when}}*\nഅപ്പോൾ കാണാം! മാറ്റണമെങ്കിൽ ഇവിടെ മറുപടി അയക്കൂ.',
+    appt_cancel:
+      '❌ *{{when}}*-ലെ *{{product}}* അപ്പോയിന്റ്മെന്റ് റദ്ദാക്കി. പുതിയ സമയം വേണമെങ്കിൽ ഇവിടെ മറുപടി അയക്കൂ 🙏',
+    appt_moved:
+      '🔁 നിങ്ങളുടെ അപ്പോയിന്റ്മെന്റ് മാറ്റി:\n📅 *{{product}}* — *{{when}}*\nഈ സമയം സൗകര്യമല്ലെങ്കിൽ ഇവിടെ മറുപടി അയക്കൂ.',
+    book_confirmed:
+      'ബുക്കിംഗ് ഉറപ്പായി, {{name}} ✅\n📅 *{{product}}* — *{{when}}*\nഅപ്പോൾ കാണാം! മാറ്റണമെങ്കിൽ ഇവിടെ മറുപടി അയക്കൂ.',
+    book_pick: 'ഒഴിവുള്ള സമയങ്ങൾ{{day}} — ഒന്ന് തിരഞ്ഞെടുക്കൂ, അല്ലെങ്കിൽ മറ്റൊരു ദിവസവും സമയവും ടൈപ്പ് ചെയ്യൂ 📅',
+    book_closed_day: '{{day}} ഞങ്ങൾ അവധിയാണ് 🙏 സമയം: {{hours}}.',
+    book_closed_time: 'ആ സമയം ഞങ്ങളുടെ പ്രവർത്തന സമയത്തിന് പുറത്താണ് ({{hours}}) 🙏',
+    book_full: '*{{when}}* ഇതിനകം ബുക്ക് ചെയ്തിട്ടുണ്ട് 🙏',
+    book_past: 'ആ സമയം കഴിഞ്ഞുപോയി 🙂',
+    book_none: 'ക്ഷമിക്കണം, അടുത്ത 2 ആഴ്ചയിൽ ഒഴിവില്ല 🙏 സമയം കണ്ടെത്താൻ ഞങ്ങളുടെ ടീം ബന്ധപ്പെടും.',
+    b_times: 'ഒഴിവുള്ള സമയം',
     ask_which: ['തീർച്ചയായും! ഏത് ചികിത്സ / സേവനത്തെക്കുറിച്ചാണ് ചോദിക്കുന്നത്? 😊'],
     which_one: 'ഇതിന് കുറച്ച് സേവനങ്ങൾ ഉണ്ട് 😊 ഏതാണ് ഉദ്ദേശിച്ചത്?',
     unavailable: 'ക്ഷമിക്കണം, ഈ സേവനം ഇപ്പോൾ ലഭ്യമല്ല 🙏',
@@ -50,6 +81,21 @@ const SVC = {
       'ഇത് കേട്ടതിൽ വിഷമമുണ്ട് 🙏 ഉടൻ ബന്ധപ്പെടാൻ ഞങ്ങളുടെ ടീമിനെ അറിയിച്ചിട്ടുണ്ട്.\nഅടിയന്തര സാഹചര്യമാണെങ്കിൽ ദയവായി *{{emergency}}*-ൽ വിളിക്കുക അല്ലെങ്കിൽ അടുത്തുള്ള ആശുപത്രിയിൽ പോകുക.',
   },
   mg: {
+    appt_ok:
+      '✅ Ningalude appointment urappaayi, {{name}}:\n📅 *{{product}}* — *{{when}}*\nAppo kaanaam! Maattanamenkil ivide reply cheyyoo.',
+    appt_cancel:
+      '❌ *{{when}}*-le *{{product}}* appointment cancel cheythu. Puthiya samayam venamenkil ivide reply cheyyoo 🙏',
+    appt_moved:
+      '🔁 Ningalude appointment maatti:\n📅 *{{product}}* — *{{when}}*\nEe samayam saukaryamallenkil ivide reply cheyyoo.',
+    book_confirmed:
+      'Booking urappaayi, {{name}} ✅\n📅 *{{product}}* — *{{when}}*\nAppo kaanaam! Maattanamenkil ivide reply cheyyoo.',
+    book_pick: 'Ozhivulla samayangal{{day}} — onnu thiranjedukkoo, allenkil vere divasavum samayavum type cheyyoo 📅',
+    book_closed_day: '{{day}} njangal avadhiyaanu 🙏 Samayam: {{hours}}.',
+    book_closed_time: 'Aa samayam njangalude working hours-nu purathaanu ({{hours}}) 🙏',
+    book_full: '*{{when}}* already book aayi 🙏',
+    book_past: 'Aa samayam kazhinjupoyi 🙂',
+    book_none: 'Kshamikkanam, adutha 2 aazhcha ozhivilla 🙏 Samayam kandethaan njangalude team bandhappedum.',
+    b_times: 'Free times',
     ask_which: ['Theerchayaayum! Ethu treatment / service-ine kurichaanu chodikkunnath? 😊'],
     which_one: 'Ithinu kurachu services undu 😊 Ethaanu udheshichath?',
     unavailable: 'Kshamikkanam, ee service ippo labhyamalla 🙏',
@@ -72,6 +118,21 @@ const SVC = {
       'Ithu kettathil vishamamundu 🙏 Udane bandhappedaan njangalude team-ine ariyichittundu.\nEmergency aanenkil dayavaayi *{{emergency}}*-il vilikkuka allenkil aduthulla hospital-il pokuka.',
   },
   hi: {
+    appt_ok:
+      '✅ आपका अपॉइंटमेंट पक्का हो गया है, {{name}}:\n📅 *{{product}}* — *{{when}}*\nमिलते हैं! बदलना हो तो यहीं जवाब दीजिए।',
+    appt_cancel:
+      '❌ *{{when}}* का आपका *{{product}}* अपॉइंटमेंट रद्द कर दिया गया है। नया समय चाहिए तो यहीं जवाब दीजिए 🙏',
+    appt_moved:
+      '🔁 आपका अपॉइंटमेंट बदल दिया गया है:\n📅 *{{product}}* — *{{when}}*\nयह समय ठीक न हो तो यहीं जवाब दीजिए।',
+    book_confirmed:
+      'आपकी बुकिंग पक्की हो गई, {{name}} ✅\n📅 *{{product}}* — *{{when}}*\nमिलते हैं! बदलना हो तो यहीं जवाब दीजिए।',
+    book_pick: 'खाली समय{{day}} — कोई एक चुनिए, या कोई और दिन और समय लिखिए 📅',
+    book_closed_day: '{{day}} हम बंद रहते हैं 🙏 हमारा समय: {{hours}}।',
+    book_closed_time: 'यह समय हमारे खुलने के समय से बाहर है ({{hours}}) 🙏',
+    book_full: '*{{when}}* पहले से बुक है 🙏',
+    book_past: 'यह समय निकल चुका है 🙂',
+    book_none: 'माफ़ कीजिए, अगले 2 हफ़्तों में कोई खाली समय नहीं है 🙏 हमारी टीम समय तय करने के लिए आपसे संपर्क करेगी।',
+    b_times: 'खाली समय',
     ask_which: ['ज़रूर! आप किस इलाज / सेवा के बारे में पूछ रहे हैं? 😊'],
     which_one: 'इसके लिए कुछ सेवाएँ हैं 😊 आप कौन-सी पूछ रहे हैं?',
     unavailable: 'माफ़ कीजिए, यह सेवा अभी उपलब्ध नहीं है 🙏',
@@ -94,6 +155,18 @@ const SVC = {
       'यह सुनकर दुख हुआ 🙏 मैंने हमारी टीम को तुरंत आपसे संपर्क करने के लिए कह दिया है।\nअगर यह मेडिकल इमरजेंसी है, तो कृपया *{{emergency}}* पर कॉल करें या नज़दीकी अस्पताल जाएँ।',
   },
   ar: {
+    appt_ok: '✅ تم تأكيد موعدك يا {{name}}:\n📅 *{{product}}* — *{{when}}*\nنراك قريباً! راسلنا هنا إذا أردت التغيير.',
+    appt_cancel: '❌ تم إلغاء موعدك لـ *{{product}}* في *{{when}}*. راسلنا هنا إذا أردت موعداً جديداً 🙏',
+    appt_moved: '🔁 تم تغيير موعدك:\n📅 *{{product}}* — *{{when}}*\nراسلنا هنا إذا لم يناسبك هذا الوقت.',
+    book_confirmed:
+      'تم تأكيد حجزك يا {{name}} ✅\n📅 *{{product}}* — *{{when}}*\nنراك قريباً! راسلنا هنا إذا أردت التغيير.',
+    book_pick: 'هذه الأوقات المتاحة{{day}} — اختر واحداً، أو اكتب يوماً ووقتاً آخر 📅',
+    book_closed_day: 'نحن مغلقون يوم {{day}} 🙏 ساعات العمل: {{hours}}.',
+    book_closed_time: 'هذا الوقت خارج ساعات العمل ({{hours}}) 🙏',
+    book_full: '*{{when}}* محجوز بالفعل 🙏',
+    book_past: 'هذا الوقت قد مضى 🙂',
+    book_none: 'عذراً، لا توجد مواعيد متاحة خلال الأسبوعين القادمين 🙏 سيتواصل معك فريقنا لتحديد موعد.',
+    b_times: 'الأوقات المتاحة',
     ask_which: ['بالتأكيد! عن أي علاج أو خدمة تسأل؟ 😊'],
     which_one: 'وجدت عدة خدمات لذلك 😊 أيها تقصد؟',
     unavailable: 'عذراً، هذه الخدمة غير متاحة حالياً 🙏',

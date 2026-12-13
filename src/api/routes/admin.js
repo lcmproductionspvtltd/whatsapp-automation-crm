@@ -141,4 +141,19 @@ module.exports = {
     store.save('config');
     return { ok: true };
   },
+
+  // Cloud backup to a private GitHub repository (for hosts without a disk, e.g. Render free plan)
+  'GET cloud_backup': ({ acc }) => {
+    if (!isOwner(acc)) fail('Only the owner can do this', 403);
+    return require('../../cloud-backup').status();
+  },
+  'POST cloud_backup_now': async ({ acc }) => {
+    if (!isOwner(acc)) fail('Only the owner can do this', 403);
+    const cb = require('../../cloud-backup');
+    if (!cb.status().enabled) fail('Cloud backup is not set up yet (see the steps on this card).');
+    await cb.save(true);
+    const st = cb.status();
+    if (st.last_error) fail(st.last_error);
+    return { ok: true, ...st };
+  },
 };

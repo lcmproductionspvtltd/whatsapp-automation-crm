@@ -264,6 +264,7 @@ function answersEditor(el, list, allowed) {
       document.removeEventListener('langs-changed', onLangs);
     },
     add: addPicker,
+    refresh: draw,
   };
 }
 

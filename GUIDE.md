@@ -48,12 +48,14 @@ The live copy runs on Render and redeploys itself automatically every time new c
 
 **New service:** Render → New → Blueprint → pick the repo; for the free plan type `render-free.yaml` as the Blueprint Path. Render asks for `ADMIN_PASSWORD` — press Generate; that becomes the `admin` login and survives restarts.
 
-**Living with the free plan:** the server sleeps after 15 minutes without visits; the next WhatsApp message wakes it (the first reply can take about a minute) and it starts with an empty disk. To bring products, answers, voice notes and the WhatsApp connection back automatically:
+**Living with the free plan:** the server sleeps after 15 minutes without visits; the next WhatsApp message wakes it (the first reply can take about a minute) and it starts with an empty disk. Turn on **Cloud backup** so nothing is lost — every business account, chat, product, answer, voice note, appointment and setting is saved to a private GitHub repository a few minutes after changes and whenever Render stops the server, and loaded back automatically when it starts:
 
-1. Set everything up, then Settings → Backup & restore → Download backup.
-2. Put the file in a private place the server can download from (e.g. a private GitHub repo).
-3. In Render → Environment add `RESTORE_URL` (the file's raw link) and, for a private repo, `RESTORE_TOKEN` (a read-only GitHub token).
-4. Download a fresh backup whenever you change products or answers. Chats since the last backup are lost on restart.
+1. On GitHub create a new **private** repository just for backups, e.g. `ibill-crm-data` (never the app's code repository).
+2. GitHub → Settings → Developer settings → **Fine-grained tokens** → Generate new token: Repository access = only that repository; Permissions → **Contents: Read and write**.
+3. In Render → your service → Environment add `BACKUP_GITHUB_REPO` = `your-name/ibill-crm-data` and `BACKUP_GITHUB_TOKEN` = the token, then Save. Render restarts the app.
+4. Open Accounts → **Cloud backup**: it shows *On*, the last save time and a **Back up now** button.
+
+The repository holds customer chats and WhatsApp tokens: keep it private and never share the token. The older way — `RESTORE_URL` / `RESTORE_TOKEN` with a downloaded backup file — still works.
 
 The backup holds your WhatsApp token and customer chats — never put it anywhere public. For a business that depends on it, move to the Starter plan so nothing is wiped. Your other Render services (salonq, agentlabs, salon-assist and the database) are separate and are never touched by this one.
 
@@ -139,7 +141,11 @@ In Settings → General → *What does your business offer?* choose **Services &
 2. Add clinic answers under Automation → Answers: timings, address and parking, payment and insurance, what to bring, reschedule policy, female therapist.
 3. Set the **Emergency number** (default 112).
 
-**How booking works:** a patient types “book”, “appointment”, taps **Book now**, or says yes to “Would you like to book?”. The bot asks which service (a list) if it doesn't know, then the preferred day and time — or takes both from one message, such as “book knee therapy tomorrow 6 pm” or “naale raavile 10 manikku book cheyyamo”. Questions in between are answered; “no” cancels. The request is confirmed to the patient, written into the contact's notes, tagged *booking*, flagged under **Needs you** for staff to confirm the slot, and sent to connected apps (a Google Sheet row per booking).
+**How booking works:** a patient types “book”, “appointment”, taps **Book now**, or says yes to “Would you like to book?”. The bot asks which service (a list) if it doesn't know, then the day and time — or takes both from one message, such as “book knee therapy tomorrow 5 pm”, “naale raavile 10 manikku book cheyyamo” or “कल शाम 5 बजे”. It checks the time against your **opening hours**, the length of one appointment and how many patients fit in one slot: a free time is booked straight away; a closed day, a time outside hours, a past time or a full slot gets a short explanation and a list of free times to tap. Questions in between are answered; “no” cancels. The booking is written into the contact's notes, tagged *booking*, flagged under **Needs you** for staff to confirm, and sent to connected apps (a Google Sheet row per booking). With **Auto-confirm** on, a free slot is confirmed at once.
+
+**Appointments page** (in the menu for service businesses, also for agents): *Requests* to confirm, *Upcoming*, *Past & cancelled*, and *Opening hours*. On each appointment: **Confirm**, **Move** (pick a date, then one of the free times), **Cancel**, **Done**, **No-show** and a chat button — the patient gets a WhatsApp message in their language when you confirm, move or cancel. **Add appointment** books a walk-in or phone call (the contact is created if new). In *Opening hours* set the open days and times, the appointment length, patients per slot, auto-confirm, and whether the bot checks slots at all.
+
+**Starter answers:** Automation → Answers → **Starter answers** adds ready replies for common clinic questions (how many sessions, how long is a session, prescription, what to wear and bring, insurance, cancel or reschedule, female therapist, does it hurt) or salon questions. Read and change each one to match your business, then press **Save answers**.
 
 **Emergencies:** messages like “severe pain”, “accident” or “I fell and can't move” get a caring reply with the emergency number, and the chat goes straight to your team.
 
@@ -250,7 +256,7 @@ What to do depends on the change; the updater reads its address from a file, so 
 | Messages don't arrive in the CRM | Check Meta's webhook Callback URL and Verify token match the Connect page, and that **messages** is subscribed. On a computer, the tunnel address changes at each restart — paste the new one. |
 | Bot doesn't reply | Settings → General: bot on; the chat isn't paused (press Resume bot); the customer hasn't opted out. |
 | Can't message a customer | More than 24 hours since their last message: send an approved template (Templates). |
-| Free Render copy lost its data | Expected on the free plan after sleep, restart or update; set `RESTORE_URL` or move to Starter. |
+| Free Render copy lost its data | Expected on the free plan after sleep, restart or update; turn on Cloud backup (`BACKUP_GITHUB_REPO` + `BACKUP_GITHUB_TOKEN`) or move to Starter. |
 | “Too many attempts” at login | Wait 15 minutes; 10 wrong passwords lock that login from that address. |
 | AI doesn't answer | Settings → AI brain → Save & test AI shows the provider's error (key, credit, model). Check the daily limit. |
 | Connected app shows Failed | Integrations → Connected apps shows the reason; fix the link or token and press Test. |

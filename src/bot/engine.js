@@ -21,6 +21,7 @@ function enqueue(key, fn) {
 
 const { L, V, S } = require('./replies');
 const services = require('./services');
+const appt = require('./appointments');
 
 const CONTEXT_MS = 6 * 3600e3; // remember the product being discussed for 6 hours
 
@@ -67,6 +68,8 @@ function fill(ws, text, c, extra = {}) {
     .replace(/\{\{\s*price\s*\}\}/gi, extra.price || '')
     .replace(/\{\{\s*topic\s*\}\}/gi, extra.topic || '')
     .replace(/\{\{\s*when\s*\}\}/gi, extra.when || '')
+    .replace(/\{\{\s*day\s*\}\}/gi, extra.day || '')
+    .replace(/\{\{\s*hours\s*\}\}/gi, extra.hours || '')
     .replace(/\{\{\s*emergency\s*\}\}/gi, ws.get('emergency_number') || '112')
     .replace(/\s+([!?.,])/g, '$1')
     .replace(/ {2,}/g, ' ')
@@ -121,6 +124,16 @@ function remember(ws, c, product) {
   c.ctx_product = product.id;
   c.ctx_at = nowIso();
   if (!c.sim) ws.save('contacts');
+}
+// "Which one?" — remember the products we offered, so a follow-up ("price?") lists only those
+function rememberChoices(ws, c, found) {
+  c.choices = found.slice(0, 10).map((p) => p.id);
+  c.choices_at = nowIso();
+  if (!c.sim) ws.save('contacts');
+}
+function recentChoices(ws, c) {
+  if (!c.choices || !c.choices_at || Date.now() - Date.parse(c.choices_at) > CONTEXT_MS) return [];
+  return c.choices.map((id) => ws.products.find((p) => p.id === id && p.active)).filter(Boolean);
 }
 function contextProduct(ws, c) {
   if (!c.ctx_product || !c.ctx_at || Date.now() - Date.parse(c.ctx_at) > CONTEXT_MS) return null;
@@ -269,7 +282,7 @@ async function order(ws, c, id) {
 const BOOKING_MS = 3 * 3600e3; // an unfinished booking is kept for 3 hours
 const openBooking = (c) => (c.booking && Date.now() - Date.parse(c.booking.at) < BOOKING_MS ? c.booking : null);
 
-/** "I want to book…": which service → which day/time → request noted, team confirms. */
+/** "I want to book…": which service → which day/time → free slot → noted (or confirmed). */
 async function startBooking(ws, c, p, raw = '') {
   const active = ws.products.filter((x) => x.active);
   if (!p && active.length === 1) p = active[0];
@@ -290,7 +303,7 @@ async function startBooking(ws, c, p, raw = '') {
       sections: [
         {
           title: L(c).list_section || 'Services',
-          rows: active.slice(0, 10).map((x) => ({
+          rows: (recentChoices(ws, c).length > 1 ? recentChoices(ws, c) : active).slice(0, 10).map((x) => ({
             id: `book:${x.id}`,
             title: x.name.slice(0, 24),
             ...(x.price ? { description: String(x.price).slice(0, 72) } : {}),
@@ -300,31 +313,101 @@ async function startBooking(ws, c, p, raw = '') {
     });
   }
   remember(ws, c, p);
-  if (c.booking.when) return finishBooking(ws, c);
+  if (c.booking.when) return tryBook(ws, c, c.booking.when);
   return say(ws, c, { type: 'text', text: L(c).book_when }, { product: p.name });
 }
 
-/** Note the request on the contact, tell the customer, flag the chat and tell connected apps. */
-async function finishBooking(ws, c, whenText) {
+const slotRow = (c, s) => ({ id: `slot:${s.date} ${s.time}`, title: appt.label(s.date, s.time, c._lang).slice(0, 24) });
+
+/** A day / time came in: book it if it's free, otherwise offer free times (when slot checking is on). */
+async function tryBook(ws, c, raw) {
+  if (ws.get('appt_check') !== '1') return finishBooking(ws, c, raw);
+  const { date, time, part } = appt.parse(ws, raw);
+  const lang = c._lang;
+  let intro = '';
+  let from = { date, part, near: time };
+  if (date && time) {
+    const why = appt.problem(ws, date, time);
+    if (!why) return finishBooking(ws, c, raw, { date, time });
+    const extra = { when: appt.label(date, time, lang), day: appt.label(date, null, lang), hours: appt.hoursText(ws) };
+    intro = fill(ws, L(c)['book_' + why] || '', c, extra);
+    if (why === 'closed_day' || why === 'past') from = { date: why === 'past' ? null : date };
+  } else if (date) {
+    // A day without a time: say so if we're closed that day or it has passed
+    const why = appt.problem(ws, date, null);
+    if (why === 'closed_day' || why === 'past') {
+      intro = fill(ws, L(c)['book_' + why] || '', c, {
+        day: appt.label(date, null, lang),
+        hours: appt.hoursText(ws),
+        when: appt.label(date, null, lang),
+      });
+      from = { date: why === 'past' ? null : date, part };
+    }
+  }
+  let slots = appt.freeSlots(ws, { ...from, max: 9 });
+  if (!slots.length && from.date) slots = appt.freeSlots(ws, { max: 9 });
+  if (!slots.length) {
+    if (intro) await say(ws, c, { type: 'text', text: intro });
+    await say(ws, c, { type: 'text', text: L(c).book_none });
+    return finishBooking(ws, c, raw, null, true);
+  }
+  const sameDay = date && slots[0].date === date ? ' · ' + appt.label(date, null, lang) : '';
+  return say(ws, c, {
+    type: 'list',
+    header: L(c).b_times || 'Free times',
+    body: [intro, fill(ws, L(c).book_pick, c, { day: sameDay })].filter(Boolean).join('\n'),
+    button: L(c).b_times || 'Free times',
+    sections: [{ title: L(c).b_times || 'Free times', rows: slots.map((x) => slotRow(c, x)) }],
+  });
+}
+
+/** Note the appointment, tell the customer, flag the chat (unless auto-confirmed) and tell connected apps. */
+async function finishBooking(ws, c, whenText, slot, silent = false) {
   const b = c.booking || {};
   const p = ws.products.find((x) => x.id === b.service);
-  const when = services.whenPart(whenText || b.when || '');
   const service = p ? p.name : '';
+  const auto = Boolean(slot) && ws.get('appt_auto_confirm') === '1';
+  const when = slot ? appt.label(slot.date, slot.time, 'en') : services.whenPart(whenText || b.when || '');
   c.booking = null;
   c.stage = 'hot lead';
   addTag(ws, c, 'booking');
-  const entry = { service, when, at: nowIso(), status: 'requested' };
-  c.bookings = [...(c.bookings || []).slice(-9), entry];
-  const line = `📅 Appointment request: ${service || 'service to confirm'} — ${when || 'time to confirm'}`;
+  const entry = {
+    id: c.sim ? 0 : ws.nextId('booking'),
+    contact_id: c.id,
+    name: c.name || c.profile_name || '',
+    phone: c.wa_id,
+    service_id: p ? p.id : null,
+    service,
+    date: slot ? slot.date : null,
+    time: slot ? slot.time : null,
+    when_text: when,
+    status: auto ? 'confirmed' : 'requested',
+    created_at: nowIso(),
+  };
+  if (!c.sim) {
+    ws.bookings.push(entry);
+    if (ws.bookings.length > 5000) ws.bookings.splice(0, ws.bookings.length - 5000);
+    ws.save('bookings');
+  }
+  c.bookings = [...(c.bookings || []).slice(-9), { service, when, at: entry.created_at, status: entry.status }];
+  const line = `📅 ${auto ? 'Appointment' : 'Appointment request'}: ${service || 'service to confirm'} — ${when || 'time to confirm'}`;
   c.notes = [String(c.notes || '').trim(), line].filter(Boolean).join('\n');
-  const reason = `Appointment request: ${service || '?'} — ${when || '?'}`;
   if (!c.sim)
-    outbound.emit(ws, 'booking.requested', {
-      contact: { id: c.id, phone: c.wa_id, name: c.name || c.profile_name || '' },
+    outbound.emit(ws, auto ? 'booking.confirmed' : 'booking.requested', {
+      contact: { id: c.id, phone: c.wa_id, name: entry.name },
       booking: entry,
     });
-  needsYou(ws, c, reason);
-  await say(ws, c, { type: 'text', text: L(c).book_done }, { product: service || '—', when: when || '—' });
+  if (auto) {
+    if (!c.sim) ws.save('contacts');
+  } else needsYou(ws, c, `Appointment request: ${service || '?'} — ${when || '?'}`);
+  if (silent) return;
+  const shown = slot ? appt.label(slot.date, slot.time, c._lang) : when;
+  await say(
+    ws,
+    c,
+    { type: 'text', text: auto ? L(c).book_confirmed : L(c).book_done },
+    { product: service || '—', when: shown || '—' },
+  );
 }
 
 /** Send a saved answer (text and/or voice note). */
@@ -522,12 +605,22 @@ async function converse(ws, c, raw, button, first) {
       return sendProduct(ws, c, button.slice(2), { intro: false });
     }
     if (button.startsWith('order:')) return order(ws, c, button.slice(6));
+    if (button.startsWith('slot:')) {
+      const [date, time] = button.slice(5).split(' ');
+      if (!openBooking(c)) c.booking = { service: (contextProduct(ws, c) || {}).id || null, when: '', at: nowIso() };
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) && !appt.problem(ws, date, time))
+        return finishBooking(ws, c, '', { date, time });
+      return tryBook(ws, c, `${date} ${time}`.replace(/(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1'));
+    }
     if (button.startsWith('book:')) {
       const p = ws.products.find((x) => x.id === Number(button.slice(5)) && x.active);
       const when = (openBooking(c) || {}).when || '';
-      await startBooking(ws, c, p || null);
-      if (p && when && c.booking) return finishBooking(ws, c, when);
-      return;
+      if (p && when) {
+        c.booking = { service: p.id, when, at: nowIso() };
+        remember(ws, c, p);
+        return tryBook(ws, c, when);
+      }
+      return startBooking(ws, c, p || null);
     }
   }
 
@@ -563,12 +656,12 @@ async function converse(ws, c, raw, button, first) {
       if (pick.length === 1) {
         bk.service = pick[0].id;
         remember(ws, c, pick[0]);
-        if (bk.when || services.hasWhen(raw)) return finishBooking(ws, c, bk.when || raw);
+        if (bk.when || services.hasWhen(raw)) return tryBook(ws, c, bk.when || raw);
         return say(ws, c, { type: 'text', text: L(c).book_when }, { product: pick[0].name });
       }
     } else {
       const question = a.intents.some((i) => !['yes', 'ok', 'order', 'thanks', 'greeting'].includes(i));
-      if (services.hasWhen(raw) || (!question && raw.length <= 80 && /\d/.test(raw))) return finishBooking(ws, c, raw);
+      if (services.hasWhen(raw) || (!question && raw.length <= 80 && /\d/.test(raw))) return tryBook(ws, c, raw);
     }
     // otherwise it's a question: answer it below and keep the booking open
   }
@@ -630,9 +723,28 @@ async function converse(ws, c, raw, button, first) {
       c.pending_q = productQs.slice(0, 3);
       c.pending_at = nowIso();
       if (!c.sim) ws.save('contacts');
+      const recent = recentChoices(ws, c);
+      if (recent.length > 1)
+        return say(ws, c, {
+          type: 'list',
+          header: L(c).which,
+          body: fill(ws, nlu.variant(V(c, 'ask_which')), c),
+          button: L(c).choose,
+          sections: [
+            {
+              title: L(c).list_section || 'Products',
+              rows: recent.map((p) => ({
+                id: `p:${p.id}`,
+                title: p.name.slice(0, 24),
+                ...(p.price ? { description: String(p.price).slice(0, 72) } : {}),
+              })),
+            },
+          ],
+        });
       if (active.length) return sendMenu(ws, c, 1, fill(ws, nlu.variant(V(c, 'ask_which')), c));
     } else {
       if (found.length > 1 && !nlu.contains(a.text, a.tokens, found[0].name)) {
+        rememberChoices(ws, c, found);
         c.pending_q = productQs.slice(0, 3);
         c.pending_at = nowIso();
         if (!c.sim) ws.save('contacts');
@@ -687,6 +799,7 @@ async function converse(ws, c, raw, button, first) {
   // 8. Just mentioned a product -> full details (photo, video, voice note, order buttons)
   if (mentioned) {
     if (found.length > 1 && !nlu.contains(a.text, a.tokens, found[0].name)) {
+      rememberChoices(ws, c, found);
       return say(ws, c, {
         type: 'list',
         header: L(c).which,

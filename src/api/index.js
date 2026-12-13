@@ -16,6 +16,7 @@ const handlers = Object.assign(
   require('./routes/backup'),
   require('./routes/team'),
   require('./routes/integrations'),
+  require('./routes/appointments'),
 );
 
 // Calls that work without being logged in
@@ -41,6 +42,10 @@ const AGENT = new Set([
   'POST simulate',
   'POST upload',
   'GET team',
+  'GET appointments',
+  'GET appointment_slots',
+  'POST appointment_update',
+  'POST appointment_create',
 ]);
 const MANAGER_DENY = new Set([
   'POST connect',

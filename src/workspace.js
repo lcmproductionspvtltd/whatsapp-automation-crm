@@ -21,6 +21,11 @@ const DEFAULTS = {
   business_name: 'My Business',
   business_type: 'shop', // shop = products & orders | services = services & appointments (clinic, salon…)
   emergency_number: '112', // services: shown when a customer describes an emergency
+  appt_check: '1', // services: check opening hours and free slots before taking a request
+  appt_hours: '', // JSON {0..6: ['09:00','18:00'] | null}; empty = Mon–Sat 9–6
+  appt_slot_min: '30', // length of one appointment slot (minutes)
+  appt_capacity: '1', // appointments at the same time (therapists / chairs)
+  appt_auto_confirm: '0', // 1 = the bot confirms free slots itself; 0 = your team confirms
   bot_enabled: '1',
   welcome_enabled: '1',
   welcome_text:
@@ -164,6 +169,10 @@ class Workspace {
   get apiRefs() {
     return this.apiIndex.refs;
   } // reference -> { id, at }
+  // Appointments (service businesses)
+  get bookings() {
+    return this._('bookings', []);
+  }
   // Connected apps (Google Sheets, Slack, Discord, Teams, Telegram, webhooks)
   get apps() {
     return this._('apps', []);

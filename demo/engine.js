@@ -1317,7 +1317,40 @@ function findProducts(products, a) {
       if (contains(a.text, a.tokens, k)) best = Math.max(best, norm(k).length + (norm(k) === norm(p.name) ? 2 : 0));
     if (best) out.push({ p, s: best });
   }
+  if (!out.length) return partialProducts(products, a);
   return out.sort((x, y) => y.s - x.s).map((x) => x.p);
+}
+
+// Part of a name: "knee pain" → Knee Pain Therapy; "pain therapy" → Back Pain Therapy + Knee Pain Therapy.
+// Used only when no full name or keyword matched, and only when the message isn't really about something
+// else (where are you, timings…) — so a common word alone ("pain", "home") never picks a product.
+const NAME_STOP = new Set(
+  'the and for with from our your new best special full basic premium pack set combo plus one two per day days hour hours session sessions package service services item items product products size small medium large'.split(
+    ' ',
+  ),
+);
+const nameWords = (name) =>
+  norm(name)
+    .split(' ')
+    .filter((w) => w.length >= 3 && !NAME_STOP.has(w) && !/^\d+$/.test(w));
+function partialProducts(products, a) {
+  if (!a.tokens.length || a.tokens.length > 12) return [];
+  const otherTopic = (a.intents || []).some((i) => INTENTS[i] && !INTENTS[i].product && !INTENTS[i].chat);
+  const freq = {};
+  const words = products.map((p) => [...new Set(nameWords(p.name))]);
+  for (const ws of words) for (const w of ws) freq[w] = (freq[w] || 0) + 1;
+  const out = [];
+  products.forEach((p, i) => {
+    const hits = words[i].filter((w) => a.tokens.some((t) => wordMatch(t, w)));
+    // two words of the name; or (when not about something else) one word only this product has,
+    // or a one/two-word message naming a word several products share ("saree")
+    const ok =
+      hits.length >= 2 || (!otherTopic && hits.some((w) => w.length >= 4 && (freq[w] === 1 || a.tokens.length <= 2)));
+    if (ok) out.push({ p, s: hits.length * 10 + hits.filter((w) => freq[w] === 1).length * 5 });
+  });
+  if (!out.length) return [];
+  out.sort((x, y) => y.s - x.s);
+  return out.filter((x) => x.s === out[0].s || x.s >= 20).map((x) => x.p);
 }
 
 /** Does a custom question (comma-separated words) match? */
@@ -1791,6 +1824,7 @@ function enqueue(key, fn) {
 
 const { L, V, S } = require('./replies');
 const services = require('./services');
+const appt = require('./appointments');
 
 const CONTEXT_MS = 6 * 3600e3; // remember the product being discussed for 6 hours
 
@@ -1837,6 +1871,8 @@ function fill(ws, text, c, extra = {}) {
     .replace(/\{\{\s*price\s*\}\}/gi, extra.price || '')
     .replace(/\{\{\s*topic\s*\}\}/gi, extra.topic || '')
     .replace(/\{\{\s*when\s*\}\}/gi, extra.when || '')
+    .replace(/\{\{\s*day\s*\}\}/gi, extra.day || '')
+    .replace(/\{\{\s*hours\s*\}\}/gi, extra.hours || '')
     .replace(/\{\{\s*emergency\s*\}\}/gi, ws.get('emergency_number') || '112')
     .replace(/\s+([!?.,])/g, '$1')
     .replace(/ {2,}/g, ' ')
@@ -1891,6 +1927,16 @@ function remember(ws, c, product) {
   c.ctx_product = product.id;
   c.ctx_at = nowIso();
   if (!c.sim) ws.save('contacts');
+}
+// "Which one?" — remember the products we offered, so a follow-up ("price?") lists only those
+function rememberChoices(ws, c, found) {
+  c.choices = found.slice(0, 10).map((p) => p.id);
+  c.choices_at = nowIso();
+  if (!c.sim) ws.save('contacts');
+}
+function recentChoices(ws, c) {
+  if (!c.choices || !c.choices_at || Date.now() - Date.parse(c.choices_at) > CONTEXT_MS) return [];
+  return c.choices.map((id) => ws.products.find((p) => p.id === id && p.active)).filter(Boolean);
 }
 function contextProduct(ws, c) {
   if (!c.ctx_product || !c.ctx_at || Date.now() - Date.parse(c.ctx_at) > CONTEXT_MS) return null;
@@ -2039,7 +2085,7 @@ async function order(ws, c, id) {
 const BOOKING_MS = 3 * 3600e3; // an unfinished booking is kept for 3 hours
 const openBooking = (c) => (c.booking && Date.now() - Date.parse(c.booking.at) < BOOKING_MS ? c.booking : null);
 
-/** "I want to book…": which service → which day/time → request noted, team confirms. */
+/** "I want to book…": which service → which day/time → free slot → noted (or confirmed). */
 async function startBooking(ws, c, p, raw = '') {
   const active = ws.products.filter((x) => x.active);
   if (!p && active.length === 1) p = active[0];
@@ -2060,7 +2106,7 @@ async function startBooking(ws, c, p, raw = '') {
       sections: [
         {
           title: L(c).list_section || 'Services',
-          rows: active.slice(0, 10).map((x) => ({
+          rows: (recentChoices(ws, c).length > 1 ? recentChoices(ws, c) : active).slice(0, 10).map((x) => ({
             id: `book:${x.id}`,
             title: x.name.slice(0, 24),
             ...(x.price ? { description: String(x.price).slice(0, 72) } : {}),
@@ -2070,31 +2116,101 @@ async function startBooking(ws, c, p, raw = '') {
     });
   }
   remember(ws, c, p);
-  if (c.booking.when) return finishBooking(ws, c);
+  if (c.booking.when) return tryBook(ws, c, c.booking.when);
   return say(ws, c, { type: 'text', text: L(c).book_when }, { product: p.name });
 }
 
-/** Note the request on the contact, tell the customer, flag the chat and tell connected apps. */
-async function finishBooking(ws, c, whenText) {
+const slotRow = (c, s) => ({ id: `slot:${s.date} ${s.time}`, title: appt.label(s.date, s.time, c._lang).slice(0, 24) });
+
+/** A day / time came in: book it if it's free, otherwise offer free times (when slot checking is on). */
+async function tryBook(ws, c, raw) {
+  if (ws.get('appt_check') !== '1') return finishBooking(ws, c, raw);
+  const { date, time, part } = appt.parse(ws, raw);
+  const lang = c._lang;
+  let intro = '';
+  let from = { date, part, near: time };
+  if (date && time) {
+    const why = appt.problem(ws, date, time);
+    if (!why) return finishBooking(ws, c, raw, { date, time });
+    const extra = { when: appt.label(date, time, lang), day: appt.label(date, null, lang), hours: appt.hoursText(ws) };
+    intro = fill(ws, L(c)['book_' + why] || '', c, extra);
+    if (why === 'closed_day' || why === 'past') from = { date: why === 'past' ? null : date };
+  } else if (date) {
+    // A day without a time: say so if we're closed that day or it has passed
+    const why = appt.problem(ws, date, null);
+    if (why === 'closed_day' || why === 'past') {
+      intro = fill(ws, L(c)['book_' + why] || '', c, {
+        day: appt.label(date, null, lang),
+        hours: appt.hoursText(ws),
+        when: appt.label(date, null, lang),
+      });
+      from = { date: why === 'past' ? null : date, part };
+    }
+  }
+  let slots = appt.freeSlots(ws, { ...from, max: 9 });
+  if (!slots.length && from.date) slots = appt.freeSlots(ws, { max: 9 });
+  if (!slots.length) {
+    if (intro) await say(ws, c, { type: 'text', text: intro });
+    await say(ws, c, { type: 'text', text: L(c).book_none });
+    return finishBooking(ws, c, raw, null, true);
+  }
+  const sameDay = date && slots[0].date === date ? ' · ' + appt.label(date, null, lang) : '';
+  return say(ws, c, {
+    type: 'list',
+    header: L(c).b_times || 'Free times',
+    body: [intro, fill(ws, L(c).book_pick, c, { day: sameDay })].filter(Boolean).join('\n'),
+    button: L(c).b_times || 'Free times',
+    sections: [{ title: L(c).b_times || 'Free times', rows: slots.map((x) => slotRow(c, x)) }],
+  });
+}
+
+/** Note the appointment, tell the customer, flag the chat (unless auto-confirmed) and tell connected apps. */
+async function finishBooking(ws, c, whenText, slot, silent = false) {
   const b = c.booking || {};
   const p = ws.products.find((x) => x.id === b.service);
-  const when = services.whenPart(whenText || b.when || '');
   const service = p ? p.name : '';
+  const auto = Boolean(slot) && ws.get('appt_auto_confirm') === '1';
+  const when = slot ? appt.label(slot.date, slot.time, 'en') : services.whenPart(whenText || b.when || '');
   c.booking = null;
   c.stage = 'hot lead';
   addTag(ws, c, 'booking');
-  const entry = { service, when, at: nowIso(), status: 'requested' };
-  c.bookings = [...(c.bookings || []).slice(-9), entry];
-  const line = `📅 Appointment request: ${service || 'service to confirm'} — ${when || 'time to confirm'}`;
+  const entry = {
+    id: c.sim ? 0 : ws.nextId('booking'),
+    contact_id: c.id,
+    name: c.name || c.profile_name || '',
+    phone: c.wa_id,
+    service_id: p ? p.id : null,
+    service,
+    date: slot ? slot.date : null,
+    time: slot ? slot.time : null,
+    when_text: when,
+    status: auto ? 'confirmed' : 'requested',
+    created_at: nowIso(),
+  };
+  if (!c.sim) {
+    ws.bookings.push(entry);
+    if (ws.bookings.length > 5000) ws.bookings.splice(0, ws.bookings.length - 5000);
+    ws.save('bookings');
+  }
+  c.bookings = [...(c.bookings || []).slice(-9), { service, when, at: entry.created_at, status: entry.status }];
+  const line = `📅 ${auto ? 'Appointment' : 'Appointment request'}: ${service || 'service to confirm'} — ${when || 'time to confirm'}`;
   c.notes = [String(c.notes || '').trim(), line].filter(Boolean).join('\n');
-  const reason = `Appointment request: ${service || '?'} — ${when || '?'}`;
   if (!c.sim)
-    outbound.emit(ws, 'booking.requested', {
-      contact: { id: c.id, phone: c.wa_id, name: c.name || c.profile_name || '' },
+    outbound.emit(ws, auto ? 'booking.confirmed' : 'booking.requested', {
+      contact: { id: c.id, phone: c.wa_id, name: entry.name },
       booking: entry,
     });
-  needsYou(ws, c, reason);
-  await say(ws, c, { type: 'text', text: L(c).book_done }, { product: service || '—', when: when || '—' });
+  if (auto) {
+    if (!c.sim) ws.save('contacts');
+  } else needsYou(ws, c, `Appointment request: ${service || '?'} — ${when || '?'}`);
+  if (silent) return;
+  const shown = slot ? appt.label(slot.date, slot.time, c._lang) : when;
+  await say(
+    ws,
+    c,
+    { type: 'text', text: auto ? L(c).book_confirmed : L(c).book_done },
+    { product: service || '—', when: shown || '—' },
+  );
 }
 
 /** Send a saved answer (text and/or voice note). */
@@ -2292,12 +2408,22 @@ async function converse(ws, c, raw, button, first) {
       return sendProduct(ws, c, button.slice(2), { intro: false });
     }
     if (button.startsWith('order:')) return order(ws, c, button.slice(6));
+    if (button.startsWith('slot:')) {
+      const [date, time] = button.slice(5).split(' ');
+      if (!openBooking(c)) c.booking = { service: (contextProduct(ws, c) || {}).id || null, when: '', at: nowIso() };
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) && !appt.problem(ws, date, time))
+        return finishBooking(ws, c, '', { date, time });
+      return tryBook(ws, c, `${date} ${time}`.replace(/(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1'));
+    }
     if (button.startsWith('book:')) {
       const p = ws.products.find((x) => x.id === Number(button.slice(5)) && x.active);
       const when = (openBooking(c) || {}).when || '';
-      await startBooking(ws, c, p || null);
-      if (p && when && c.booking) return finishBooking(ws, c, when);
-      return;
+      if (p && when) {
+        c.booking = { service: p.id, when, at: nowIso() };
+        remember(ws, c, p);
+        return tryBook(ws, c, when);
+      }
+      return startBooking(ws, c, p || null);
     }
   }
 
@@ -2333,12 +2459,12 @@ async function converse(ws, c, raw, button, first) {
       if (pick.length === 1) {
         bk.service = pick[0].id;
         remember(ws, c, pick[0]);
-        if (bk.when || services.hasWhen(raw)) return finishBooking(ws, c, bk.when || raw);
+        if (bk.when || services.hasWhen(raw)) return tryBook(ws, c, bk.when || raw);
         return say(ws, c, { type: 'text', text: L(c).book_when }, { product: pick[0].name });
       }
     } else {
       const question = a.intents.some((i) => !['yes', 'ok', 'order', 'thanks', 'greeting'].includes(i));
-      if (services.hasWhen(raw) || (!question && raw.length <= 80 && /\d/.test(raw))) return finishBooking(ws, c, raw);
+      if (services.hasWhen(raw) || (!question && raw.length <= 80 && /\d/.test(raw))) return tryBook(ws, c, raw);
     }
     // otherwise it's a question: answer it below and keep the booking open
   }
@@ -2400,9 +2526,28 @@ async function converse(ws, c, raw, button, first) {
       c.pending_q = productQs.slice(0, 3);
       c.pending_at = nowIso();
       if (!c.sim) ws.save('contacts');
+      const recent = recentChoices(ws, c);
+      if (recent.length > 1)
+        return say(ws, c, {
+          type: 'list',
+          header: L(c).which,
+          body: fill(ws, nlu.variant(V(c, 'ask_which')), c),
+          button: L(c).choose,
+          sections: [
+            {
+              title: L(c).list_section || 'Products',
+              rows: recent.map((p) => ({
+                id: `p:${p.id}`,
+                title: p.name.slice(0, 24),
+                ...(p.price ? { description: String(p.price).slice(0, 72) } : {}),
+              })),
+            },
+          ],
+        });
       if (active.length) return sendMenu(ws, c, 1, fill(ws, nlu.variant(V(c, 'ask_which')), c));
     } else {
       if (found.length > 1 && !nlu.contains(a.text, a.tokens, found[0].name)) {
+        rememberChoices(ws, c, found);
         c.pending_q = productQs.slice(0, 3);
         c.pending_at = nowIso();
         if (!c.sim) ws.save('contacts');
@@ -2457,6 +2602,7 @@ async function converse(ws, c, raw, button, first) {
   // 8. Just mentioned a product -> full details (photo, video, voice note, order buttons)
   if (mentioned) {
     if (found.length > 1 && !nlu.contains(a.text, a.tokens, found[0].name)) {
+      rememberChoices(ws, c, found);
       return say(ws, c, {
         type: 'list',
         header: L(c).which,
@@ -2591,5 +2737,5 @@ async function simulate(ws, c, { text = '', button = null }) {
 module.exports = { handle, simulate, sendProduct, order: cartOrder };
 
 };
-  window.CRM = { bot: req('engine'), nlu: req('nlu'), DEFAULTS: {"phone_number_id":"","waba_id":"","access_token":"","app_secret":"","verify_token":"","display_phone":"","coexistence":"0","phone_reply_pause_min":"120","graph_version":"v25.0","business_name":"My Business","business_type":"shop","emergency_number":"112","bot_enabled":"1","welcome_enabled":"1","welcome_text":"{{greeting}} {{name}}! 👋 Welcome to *{{business}}*.\nAsk me anything about our products — price, sizes, delivery — or tap *View products* below 😊","fallback_enabled":"1","fallback_text":"Sorry, I didn't quite get that 🙈\nYou can type a product name, ask about price or delivery, or tap below.","fallback_cooldown_min":"10","handoff_keywords":"agent, human, person, call me, support","handoff_text":"Thanks! A team member will reply to you here shortly. 🙏","menu_keywords":"menu, products, catalog, catalogue, list, price list, hi, hello","menu_header":"Our products","menu_body":"Choose a product to get full details, photos and a voice note.","optout_keywords":"stop, unsubscribe, നിർത്തുക, बंद करो, ايقاف","optout_text":"You're unsubscribed and won't get automatic messages. Reply START anytime to resume.","optin_keywords":"start, subscribe","optin_text":"Welcome back! You'll get replies again. Type *menu* to see products.","max_bot_msgs_per_min":"10","languages":"en,ml,mg","default_language":"en","reply_language":"auto","welcome_text_ml":"നമസ്കാരം {{name}}! 👋 *{{business}}*-ലേക്ക് സ്വാഗതം.\nഏത് പ്രോഡക്റ്റിനെക്കുറിച്ചും ചോദിക്കാം — വില, സൈസ്, ഡെലിവറി — അല്ലെങ്കിൽ താഴെ *പ്രോഡക്റ്റുകൾ* ടാപ്പ് ചെയ്യൂ 😊","fallback_text_ml":"ക്ഷമിക്കണം, മനസ്സിലായില്ല 🙈\nഒരു പ്രോഡക്റ്റിന്റെ പേര് ടൈപ്പ് ചെയ്യൂ, അല്ലെങ്കിൽ വില / ഡെലിവറി ചോദിക്കൂ.","handoff_text_ml":"നന്ദി! ഞങ്ങളുടെ ടീമിലെ ഒരാൾ ഉടൻ ഇവിടെ മറുപടി തരും 🙏","menu_header_ml":"ഞങ്ങളുടെ പ്രോഡക്റ്റുകൾ","menu_body_ml":"ഒരു പ്രോഡക്റ്റ് തിരഞ്ഞെടുക്കൂ — ഫോട്ടോയും വിവരങ്ങളും വോയ്സ് നോട്ടും ലഭിക്കും.","optout_text_ml":"നിങ്ങളെ അൺസബ്സ്ക്രൈബ് ചെയ്തു. ഇനി ഓട്ടോമാറ്റിക് മെസ്സേജുകൾ വരില്ല. വീണ്ടും തുടങ്ങാൻ START എന്ന് അയക്കൂ.","human_mode":"1","typing_indicator":"1","typing_min_ms":"1200","typing_max_ms":"6000","persona_name":"","timezone":"Asia/Kolkata","catalog_id":"","catalog_name":"","catalog_send":"card","catalog_menu":"0","catalog_synced_at":"","team_visibility":"all","api_webhook_url":"","api_webhook_secret":"","api_webhook_events":"message.received,message.status","api_bot_reply":"0","ai_mode":"off","ai_source":"own","ai_provider":"openai","ai_fallback":"builtin","ai_base_url":"","ai_model":"","ai_api_key":"","ai_instructions":"","ai_daily_limit":"500","ai_usage":"","send_delay_ms":"900","mark_as_read":"1","welcome_text_ta":"வணக்கம் {{name}}! 👋 *{{business}}*-க்கு வரவேற்கிறோம்.\nஎந்த பொருளைப் பற்றியும் கேளுங்கள் — விலை, அளவு, டெலிவரி — அல்லது கீழே *Products* தட்டவும் 😊","welcome_text_te":"నమస్కారం {{name}}! 👋 *{{business}}*కి స్వాగతం.\nఏ ప్రొడక్ట్ గురించైనా అడగండి — ధర, సైజ్, డెలివరీ — లేదా కింద *Products* నొక్కండి 😊","welcome_text_kn":"ನಮಸ್ಕಾರ {{name}}! 👋 *{{business}}*ಗೆ ಸ್ವಾಗತ.\nಯಾವುದೇ ಉತ್ಪನ್ನದ ಬಗ್ಗೆ ಕೇಳಿ — ಬೆಲೆ, ಗಾತ್ರ, ಡೆಲಿವರಿ — ಅಥವಾ ಕೆಳಗೆ *Products* ಒತ್ತಿ 😊","welcome_text_bn":"নমস্কার {{name}}! 👋 *{{business}}*-এ স্বাগতম।\nযেকোনো পণ্য সম্পর্কে জিজ্ঞাসা করুন — দাম, সাইজ, ডেলিভারি — অথবা নিচে *Products* চাপুন 😊","welcome_text_gu":"નમસ્તે {{name}}! 👋 *{{business}}*માં આપનું સ્વાગત છે.\nકોઈપણ પ્રોડક્ટ વિશે પૂછો — કિંમત, સાઇઝ, ડિલિવરી — અથવા નીચે *Products* દબાવો 😊","welcome_text_pa":"ਸਤ ਸ੍ਰੀ ਅਕਾਲ {{name}}! 👋 *{{business}}* ਵਿੱਚ ਜੀ ਆਇਆਂ ਨੂੰ।\nਕਿਸੇ ਵੀ ਪ੍ਰੋਡਕਟ ਬਾਰੇ ਪੁੱਛੋ — ਕੀਮਤ, ਸਾਈਜ਼, ਡਿਲੀਵਰੀ — ਜਾਂ ਹੇਠਾਂ *Products* ਦਬਾਓ 😊","welcome_text_mg":"Namaskaram {{name}}! 👋 *{{business}}*-ilekku swagatham.\nEthu product-ine kurichum chodikkaam — vila, size, delivery — allenkil thaazhe *Products* tap cheyyoo 😊","welcome_text_hi":"नमस्ते {{name}}! 👋 *{{business}}* में आपका स्वागत है।\nकिसी भी प्रोडक्ट के बारे में पूछिए — कीमत, साइज़, डिलीवरी — या नीचे *प्रोडक्ट देखें* पर टैप कीजिए 😊","welcome_text_ar":"مرحباً {{name}}! 👋 أهلاً بك في *{{business}}*.\nاسألني عن أي منتج — السعر، المقاسات، التوصيل — أو اضغط على *عرض المنتجات* بالأسفل 😊","fallback_text_ta":"மன்னிக்கவும், புரியவில்லை 🙈\nபொருளின் பெயரை எழுதுங்கள், அல்லது விலை / டெலிவரி பற்றி கேளுங்கள்.","fallback_text_te":"క్షమించండి, అర్థం కాలేదు 🙈\nప్రొడక్ట్ పేరు రాయండి, లేదా ధర / డెలివరీ గురించి అడగండి.","fallback_text_kn":"ಕ್ಷಮಿಸಿ, ಅರ್ಥವಾಗಲಿಲ್ಲ 🙈\nಉತ್ಪನ್ನದ ಹೆಸರು ಬರೆಯಿರಿ, ಅಥವಾ ಬೆಲೆ / ಡೆಲಿವರಿ ಬಗ್ಗೆ ಕೇಳಿ.","fallback_text_bn":"দুঃখিত, বুঝতে পারিনি 🙈\nপণ্যের নাম লিখুন, অথবা দাম / ডেলিভারি সম্পর্কে জিজ্ঞাসা করুন।","fallback_text_gu":"માફ કરશો, સમજાયું નહીં 🙈\nપ્રોડક્ટનું નામ લખો, અથવા કિંમત / ડિલિવરી વિશે પૂછો.","fallback_text_pa":"ਮਾਫ਼ ਕਰਨਾ, ਸਮਝ ਨਹੀਂ ਆਇਆ 🙈\nਪ੍ਰੋਡਕਟ ਦਾ ਨਾਮ ਲਿਖੋ, ਜਾਂ ਕੀਮਤ / ਡਿਲੀਵਰੀ ਬਾਰੇ ਪੁੱਛੋ।","fallback_text_mg":"Kshamikkanam, manassilaayilla 🙈\nOru product-nte peru type cheyyoo, allenkil vila / delivery chodikkoo.","fallback_text_hi":"माफ़ कीजिए, बात समझ नहीं आई 🙈\nप्रोडक्ट का नाम लिखिए, कीमत या डिलीवरी के बारे में पूछिए, या नीचे टैप कीजिए।","fallback_text_ar":"عذراً، لم أفهم ذلك تماماً 🙈\nاكتب اسم المنتج، أو اسأل عن السعر أو التوصيل، أو اضغط بالأسفل.","handoff_text_ta":"நன்றி! எங்கள் குழுவில் ஒருவர் விரைவில் இங்கே பதில் அளிப்பார் 🙏","handoff_text_te":"ధన్యవాదాలు! మా టీమ్‌లో ఒకరు త్వరలో ఇక్కడ జవాబిస్తారు 🙏","handoff_text_kn":"ಧನ್ಯವಾದ! ನಮ್ಮ ತಂಡದ ಒಬ್ಬರು ಶೀಘ್ರದಲ್ಲೇ ಇಲ್ಲಿ ಉತ್ತರಿಸುತ್ತಾರೆ 🙏","handoff_text_bn":"ধন্যবাদ! আমাদের টিমের একজন শীঘ্রই এখানে উত্তর দেবেন 🙏","handoff_text_gu":"આભાર! અમારી ટીમમાંથી કોઈ ટૂંક સમયમાં અહીં જવાબ આપશે 🙏","handoff_text_pa":"ਧੰਨਵਾਦ! ਸਾਡੀ ਟੀਮ ਵਿੱਚੋਂ ਕੋਈ ਜਲਦੀ ਇੱਥੇ ਜਵਾਬ ਦੇਵੇਗਾ 🙏","handoff_text_mg":"Nanni! Njangalude team-ile oraal udane ivide marupadi tharum 🙏","handoff_text_hi":"धन्यवाद! हमारी टीम का कोई सदस्य जल्द ही यहीं जवाब देगा 🙏","handoff_text_ar":"شكراً لك! سيرد عليك أحد أعضاء فريقنا هنا قريباً 🙏","menu_header_mg":"Njangalude products","menu_header_hi":"हमारे प्रोडक्ट","menu_header_ar":"منتجاتنا","menu_header_ta":"எங்கள் பொருட்கள்","menu_header_te":"మా ప్రొడక్ట్స్","menu_header_kn":"ನಮ್ಮ ಉತ್ಪನ್ನಗಳು","menu_header_bn":"আমাদের পণ্য","menu_header_gu":"અમારી પ્રોડક્ટ્સ","menu_header_pa":"ਸਾਡੇ ਪ੍ਰੋਡਕਟ","menu_body_ta":"ஒரு பொருளைத் தேர்ந்தெடுங்கள் — புகைப்படம், விவரங்கள், குரல் செய்தி கிடைக்கும்.","menu_body_te":"ఒక ప్రొడక్ట్ ఎంచుకోండి — ఫోటో, వివరాలు, వాయిస్ నోట్ వస్తాయి.","menu_body_kn":"ಒಂದು ಉತ್ಪನ್ನ ಆಯ್ಕೆಮಾಡಿ — ಫೋಟೋ, ವಿವರಗಳು, ವಾಯ್ಸ್ ನೋಟ್ ಸಿಗುತ್ತದೆ.","menu_body_bn":"একটি পণ্য বেছে নিন — ছবি, বিস্তারিত ও ভয়েস নোট পাবেন।","menu_body_gu":"એક પ્રોડક્ટ પસંદ કરો — ફોટો, વિગતો અને વૉઇસ નોટ મળશે.","menu_body_pa":"ਇੱਕ ਪ੍ਰੋਡਕਟ ਚੁਣੋ — ਫੋਟੋ, ਜਾਣਕਾਰੀ ਅਤੇ ਵੌਇਸ ਨੋਟ ਮਿਲੇਗਾ।","menu_body_mg":"Oru product thiranjedukkoo — photo, details, voice note ellaam kittum.","menu_body_hi":"कोई प्रोडक्ट चुनिए — फ़ोटो, डिटेल्स और वॉइस नोट मिलेंगे।","menu_body_ar":"اختر منتجاً لتحصل على التفاصيل الكاملة والصور ورسالة صوتية.","optout_text_mg":"Ningale unsubscribe cheythu. Ini automatic messages varilla. Veendum thudangaan START ennu ayakkoo.","optout_text_hi":"आपको अनसब्सक्राइब कर दिया गया है, अब ऑटोमैटिक मैसेज नहीं आएँगे। दोबारा शुरू करने के लिए START भेजिए।","optout_text_ar":"تم إلغاء اشتراكك ولن تصلك رسائل تلقائية. أرسل START في أي وقت للعودة.","optin_text_ml":"വീണ്ടും സ്വാഗതം! ഇനി മറുപടികൾ ലഭിക്കും. പ്രോഡക്റ്റുകൾ കാണാൻ *menu* എന്ന് ടൈപ്പ് ചെയ്യൂ.","optin_text_mg":"Thirike swagatham! Ini marupadikal kittum. Products kaanaan *menu* ennu type cheyyoo.","optin_text_hi":"फिर से स्वागत है! अब आपको जवाब मिलेंगे। प्रोडक्ट देखने के लिए *menu* लिखिए।","optin_text_ar":"أهلاً بعودتك! ستصلك الردود مجدداً. اكتب *menu* لعرض المنتجات."}, intents: {"price":{"label":"Price","product":true,"chat":false,"words":["fee","fees","consultation fee","charge","price","prices","cost","rate","rates","how much","kitna","kitne","kitni","kitne ka","kitne ki","kya rate","daam","dam","mrp","charges","charge","rupees","amount","pricing","kimat","keemat","price kya","വില","എത്രയാ","എത്ര രൂപ","എത്ര ആണ്","റേറ്റ്","വിലയെന്ത്","വിലയെത്ര","vila","ethrayanu","ethra aanu","ethra roopa","rate entha","vila entha","vilayenthu","ethra roopa","पैसे","पैसा","फीस","फ़ीस","चार्ज","शुल्क","लगेंगे","लगेगा","कितने","கட்டணம்","ఫీజు","ಶುಲ್ಕ","ফি","ફી","ਫੀਸ","விலை","எவ்வளவு","ధర","ఎంత","ಬೆಲೆ","ಎಷ್ಟು","দাম","কত","કિંમત","કેટલા","ਕੀਮਤ","ਕਿੰਨੇ","कीमत","दाम","कितने का","कितने की","कितना","रेट","प्राइस","मूल्य","سعر","بكم","كم سعر","كم الثمن","ثمن","قيمه","تكلفه"]},"stock":{"label":"Availability","product":true,"chat":false,"words":["available","availability","in stock","stock","milega","milegi","mil jayega","do you have","have it","still there","sold out","hai kya","ഉണ്ടോ","സ്റ്റോക്ക്","കിട്ടുമോ","ലഭ്യമാണോ","ലഭിക്കുമോ","undo","stock undo","kittumo","kittuo","kittum","labhyamano","இருக்கா","கிடைக்குமா","ఉందా","దొరుకుతుందా","ಇದೆಯಾ","ಸಿಗುತ್ತಾ","আছে","પાસે છે","મળશે","ਮਿਲੇਗਾ","उपलब्ध","स्टॉक","मिलेगा","मिलेगी","है क्या","मौजूद","متوفر","موجود","متاح","عندكم","يوجد"]},"size":{"label":"Size / measurements","product":true,"chat":false,"words":["size","sizes","measurement","measurements","length","width","height","fit","fitting","dimension","dimensions","inch","inches","cm","xl","xxl","weight","kitna bada","naap","സൈസ്","വലിപ്പം","അളവ്","നീളം","valippam","alavu","neelam","size entha","साइज़","साइज","नाप","माप","مقاس","مقاسات","حجم","قياس"]},"colour":{"label":"Colours","product":true,"chat":false,"words":["colour","color","colours","colors","shade","shades","rang","other colour","other color","which colours","which colors","നിറം","നിറങ്ങൾ","കളർ","കളറുകൾ","niram","nirangal","colour undo","color undo","रंग","कलर","لون","الوان"]},"material":{"label":"Material / quality","product":true,"chat":false,"words":["material","fabric","quality","made of","made from","kapda","original","genuine","durable","മെറ്റീരിയൽ","ക്വാളിറ്റി","തുണി","ഗുണനിലവാരം","ഒറിജിനൽ","thuni","quality engane","original ano","कपड़ा","मटीरियल","फैब्रिक","خامه","قماش","ماده"]},"discount":{"label":"Discount / offer","product":true,"chat":false,"words":["discount","offer","offers","sale","less","kam","best price","final price","last price","deal","coupon","kuch kam","thoda kam","bargain","കുറവ്","കുറച്ച്","ഡിസ്കൗണ്ട്","ഓഫർ","kuravu","kurachu","kurachu tharumo","offer undo","discount undo","छूट","डिस्काउंट","ऑफ़र","ऑफर","सेल","خصم","تخفيض","عرض","عروض","تخفيضات"]},"media":{"label":"Photos / details","product":true,"chat":false,"words":["photo","photos","pic","pics","picture","pictures","image","images","video","videos","show me","dikhao","dikha do","details","detail","more info","information","tell me about","catalogue of","ഫോട്ടോ","ചിത്രം","വീഡിയോ","കാണിക്കൂ","കാണിക്കാമോ","വിവരങ്ങൾ","ഡീറ്റെയിൽസ്","photo ayakku","kanikku","kanikkamo","video ayakku","details ayakku","फोटो","फ़ोटो","तस्वीर","वीडियो","दिखाओ","दिखाइए","صوره","صور","فيديو","ارني"]},"order":{"label":"Order / buy","product":true,"chat":false,"words":["appointment","appointments","appoinment","apointment","appt","booking","book a slot","slot","reserve","reservation","അപ്പോയിന്റ്മെന്റ്","ബുക്കിംഗ്","appointment venam","book cheyyamo","book cheyyanam","order","buy","book","purchase","want to buy","i want","i will take","lena hai","chahiye","confirm order","place order","kharidna","ഓർഡർ","വാങ്ങണം","വാങ്ങാം","വേണം","ബുക്ക്","venam","vanganam","vangam","order cheyyanam","book cheyyu","अपॉइंटमेंट","अपोइंटमेंट","बुकिंग","बुक करना","बुक","حجز","موعد","احجز","அப்பாயின்ட்மென்ட்","அப்பாயிண்ட்மெண்ட்","புக்","అపాయింట్‌మెంట్","బుక్","ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್","ಬುಕ್","অ্যাপয়েন্টমেন্ট","বুক","એપોઇન્ટમેન્ટ","બુક","ਅਪੌਇੰਟਮੈਂਟ","ਬੁੱਕ","ஆர்டர்","ఆర్డర్","ಆರ್ಡರ್","অর্ডার","ઓર્ડર","ਆਰਡਰ","ऑर्डर","खरीदना","लेना है","बुक करो","اطلب","طلب","اريد","شراء","اشتري","احجز"]},"delivery":{"label":"Delivery","product":false,"chat":false,"words":["delivery","deliver","shipping","ship","courier","dispatch","kab tak","how many days","when will i get","reach","pincode","pin code","kab milega","delivery charge","ഡെലിവറി","എത്ര ദിവസം","എപ്പോൾ കിട്ടും","എപ്പോ കിട്ടും","കൊറിയർ","അയക്കുമോ","eppo kittum","eppol kittum","ethra divasam","ayakkumo","delivery undo","டெலிவரி","డెలివరీ","ಡೆಲಿವರಿ","ডেলিভারি","ડિલિવરી","ਡਿਲੀਵਰੀ","डिलीवरी","कब तक","कब मिलेगा","शिपिंग","पहुंचेगा","पहुँचेगा","توصيل","شحن","متى يصل","يوصل"]},"payment":{"label":"Payment","product":false,"chat":false,"words":["payment","pay","upi","gpay","google pay","phonepe","paytm","card","bank transfer","cod","cash on delivery","emi","qr code","account number","പേയ്മെന്റ്","പണം","ഗൂഗിൾ പേ","യുപിഐ","ക്യാഷ് ഓൺ ഡെലിവറി","gpay undo","cash on delivery undo","payment engane","பணம்","பேமெண்ட்","చెల్లింపు","ಪಾವತಿ","পেমেন্ট","ચુકવણી","ਭੁਗਤਾਨ","पेमेंट","भुगतान","कैश ऑन डिलीवरी","यूपीआई","دفع","الدفع عند الاستلام","تحويل","بطاقه","كاش"]},"returns":{"label":"Returns / warranty","product":false,"chat":false,"words":["return","returns","exchange","refund","replace","replacement","warranty","guarantee","damaged","broken","റിട്ടേൺ","മാറ്റി തരുമോ","എക്സ്ചേഞ്ച്","വാറന്റി","ഗ്യാരന്റി","maatti tharumo","mati tharumo","return undo","warranty undo","रिटर्न","वापस","वापसी","बदलना","एक्सचेंज","ارجاع","استرجاع","استبدال","تبديل"]},"location":{"label":"Address / location","product":false,"chat":false,"words":["where is","where are","located","how to reach","how do i reach","route","landmark","parking","clinic address","evide aanu","എവിടെയാണ്","address","location","where are you","shop address","store address","visit","kaha","kahan","map","directions","where is your shop","സ്ഥലം","അഡ്രസ്","വിലാസം","എവിടെ","ഷോപ്പ് എവിടെ","evide","evideya","sthalam","shop evide","location ayakku","पता","कहाँ","कहां","दुकान","लोकेशन","عنوان","وين","اين","موقع","المحل"]},"hours":{"label":"Opening hours","product":false,"chat":false,"words":["timing","timings","open","opening","closing","hours","working hours","kab khulta","what time","sunday","holiday","സമയം","എപ്പോൾ തുറക്കും","ഞായർ","ഞായറാഴ്ച","samayam","eppo thurakkum","eppol thurakkum","sunday open ano","समय","कब खुलता","टाइमिंग","खुला","ساعات","الدوام","متى تفتحون","مفتوح","اوقات","مواعيد"]},"greeting":{"label":"Greeting","product":false,"chat":true,"words":["hi","hello","hey","hii","hiii","hlo","helo","namaste","namaskar","good morning","good afternoon","good evening","gm","yo","hey there","salaam","sat sri akal","vanakkam","നമസ്കാരം","ഹായ്","ഹലോ","namaskaram","வணக்கம்","నమస్కారం","ನಮಸ್ಕಾರ","নমস্কার","નમસ્તે","ਸਤ ਸ੍ਰੀ ਅਕਾਲ","नमस्ते","नमस्कार","हेलो","हाय","राम राम","مرحبا","السلام عليكم","اهلا","هلا","صباح الخير","مساء الخير"]},"thanks":{"label":"Thanks","product":false,"chat":true,"words":["thanks","thank you","thank u","thx","ty","tnx","shukriya","dhanyavad","dhanyawad","thanku","thankyou","നന്ദി","താങ്ക്സ്","വളരെ നന്ദി","nanni","valare nanni","நன்றி","ధన్యవాదాలు","ಧನ್ಯವಾದ","ধন্যবাদ","આભાર","ਧੰਨਵਾਦ","धन्यवाद","शुक्रिया","थैंक्स","थैंक यू","شكرا","مشكور","يعطيك العافيه"]},"bye":{"label":"Goodbye","product":false,"chat":true,"words":["bye","goodbye","see you","ok bye","tc","take care","good night","gn","alvida","ബൈ","പിന്നെ കാണാം","pinne kanam","अलविदा","बाय","फिर मिलेंगे","مع السلامه","باي","وداعا"]},"howareyou":{"label":"How are you","product":false,"chat":true,"words":["how are you","how r u","how are u","kaise ho","kaise hain","kya haal","whats up","sup","സുഖമാണോ","സുഖമല്ലേ","സുഖം","sukhamano","sugamano","sukhamalle","enthokke und","कैसे हो","कैसे हैं","क्या हाल है","كيف حالك","كيفك","شلونك"]},"bot":{"label":"Are you a bot?","product":false,"chat":true,"words":["are you a bot","are you bot","is this a bot","robot","are you human","real person","automated","are you real","bot hai","machine","ബോട്ട് ആണോ","മനുഷ്യൻ ആണോ","bot ano","manushyan ano","aalano","बॉट","रोबोट","क्या आप इंसान","मशीन","روبوت","بوت","هل انت انسان"]},"yes":{"label":"Yes","product":false,"chat":true,"words":["yes","yeah","yep","yup","haan","han","ha","ji","haan ji","ji haan","sure","yes please","pakka","confirm","book it","yes order","അതെ","ഉവ്വ്","ആം","വേണം","athe","uvvu","aam","venam","ஆமா","சரி","అవును","ಹೌದು","হ্যাঁ","હા","ਹਾਂ","हाँ","हां","जी हाँ","जी","ज़रूर","बिल्कुल","نعم","ايوه","اكيد","تمام"]},"ok":{"label":"OK","product":false,"chat":true,"words":["ok","okay","k","kk","ok done","done","theek hai","thik hai","chalega","fine","alright","cool","great","nice","good","hmm","hm","ശരി","ഓക്കെ","ഓക്കേ","shari","sheri","seri","ठीक है","ओके","अच्छा","حسنا","اوكي","ماشي","طيب"]},"no":{"label":"No","product":false,"chat":true,"words":["no","nope","nahi","nahin","not now","na","no thanks","nhi","ഇല്ല","വേണ്ട","illa","venda","vendaa","இல்லை","వద్దు","ಬೇಡ","না","ના","ਨਹੀਂ","नहीं","नही","रहने दो","لا","لا شكرا","مو الحين"]},"urgent":{"label":"Urgent / emergency","product":false,"chat":true,"words":["emergency","urgent","urgently","severe pain","unbearable pain","accident","i fell","fell down","cant move","can t move","cannot move","bleeding","unconscious","chest pain","not breathing","അത്യാവശ്യം","അപകടം","വീണു","urgent aanu","apakadam","veenu","इमरजेंसी","तुरंत","बहुत दर्द","गिर गया","गिर गई","दुर्घटना","طوارئ","عاجل","حادث"]},"agent":{"label":"Talk to a person","product":false,"chat":false,"words":["talk to","speak to","speak with","call back","callback","call me back","talk with","agent","human","person","call me","customer care","support","talk to someone","representative","manager","owner","baat karni hai","call karo","ആളെ","വിളിക്കൂ","വിളിക്കാമോ","സംസാരിക്കണം","കസ്റ്റമർ കെയർ","vilikku","vilikkamo","samsarikkanam","एजेंट","इंसान","व्यक्ति से बात","कॉल करो","बात करनी है","موظف","خدمه العملاء","اكلم شخص","اتصل بي","مدير"]}} };
+  window.CRM = { bot: req('engine'), nlu: req('nlu'), DEFAULTS: {"phone_number_id":"","waba_id":"","access_token":"","app_secret":"","verify_token":"","display_phone":"","coexistence":"0","phone_reply_pause_min":"120","graph_version":"v25.0","business_name":"My Business","business_type":"shop","emergency_number":"112","appt_check":"1","appt_hours":"","appt_slot_min":"30","appt_capacity":"1","appt_auto_confirm":"0","bot_enabled":"1","welcome_enabled":"1","welcome_text":"{{greeting}} {{name}}! 👋 Welcome to *{{business}}*.\nAsk me anything about our products — price, sizes, delivery — or tap *View products* below 😊","fallback_enabled":"1","fallback_text":"Sorry, I didn't quite get that 🙈\nYou can type a product name, ask about price or delivery, or tap below.","fallback_cooldown_min":"10","handoff_keywords":"agent, human, person, call me, support","handoff_text":"Thanks! A team member will reply to you here shortly. 🙏","menu_keywords":"menu, products, catalog, catalogue, list, price list, hi, hello","menu_header":"Our products","menu_body":"Choose a product to get full details, photos and a voice note.","optout_keywords":"stop, unsubscribe, നിർത്തുക, बंद करो, ايقاف","optout_text":"You're unsubscribed and won't get automatic messages. Reply START anytime to resume.","optin_keywords":"start, subscribe","optin_text":"Welcome back! You'll get replies again. Type *menu* to see products.","max_bot_msgs_per_min":"10","languages":"en,ml,mg","default_language":"en","reply_language":"auto","welcome_text_ml":"നമസ്കാരം {{name}}! 👋 *{{business}}*-ലേക്ക് സ്വാഗതം.\nഏത് പ്രോഡക്റ്റിനെക്കുറിച്ചും ചോദിക്കാം — വില, സൈസ്, ഡെലിവറി — അല്ലെങ്കിൽ താഴെ *പ്രോഡക്റ്റുകൾ* ടാപ്പ് ചെയ്യൂ 😊","fallback_text_ml":"ക്ഷമിക്കണം, മനസ്സിലായില്ല 🙈\nഒരു പ്രോഡക്റ്റിന്റെ പേര് ടൈപ്പ് ചെയ്യൂ, അല്ലെങ്കിൽ വില / ഡെലിവറി ചോദിക്കൂ.","handoff_text_ml":"നന്ദി! ഞങ്ങളുടെ ടീമിലെ ഒരാൾ ഉടൻ ഇവിടെ മറുപടി തരും 🙏","menu_header_ml":"ഞങ്ങളുടെ പ്രോഡക്റ്റുകൾ","menu_body_ml":"ഒരു പ്രോഡക്റ്റ് തിരഞ്ഞെടുക്കൂ — ഫോട്ടോയും വിവരങ്ങളും വോയ്സ് നോട്ടും ലഭിക്കും.","optout_text_ml":"നിങ്ങളെ അൺസബ്സ്ക്രൈബ് ചെയ്തു. ഇനി ഓട്ടോമാറ്റിക് മെസ്സേജുകൾ വരില്ല. വീണ്ടും തുടങ്ങാൻ START എന്ന് അയക്കൂ.","human_mode":"1","typing_indicator":"1","typing_min_ms":"1200","typing_max_ms":"6000","persona_name":"","timezone":"Asia/Kolkata","catalog_id":"","catalog_name":"","catalog_send":"card","catalog_menu":"0","catalog_synced_at":"","team_visibility":"all","api_webhook_url":"","api_webhook_secret":"","api_webhook_events":"message.received,message.status","api_bot_reply":"0","ai_mode":"off","ai_source":"own","ai_provider":"openai","ai_fallback":"builtin","ai_base_url":"","ai_model":"","ai_api_key":"","ai_instructions":"","ai_daily_limit":"500","ai_usage":"","send_delay_ms":"900","mark_as_read":"1","welcome_text_ta":"வணக்கம் {{name}}! 👋 *{{business}}*-க்கு வரவேற்கிறோம்.\nஎந்த பொருளைப் பற்றியும் கேளுங்கள் — விலை, அளவு, டெலிவரி — அல்லது கீழே *Products* தட்டவும் 😊","welcome_text_te":"నమస్కారం {{name}}! 👋 *{{business}}*కి స్వాగతం.\nఏ ప్రొడక్ట్ గురించైనా అడగండి — ధర, సైజ్, డెలివరీ — లేదా కింద *Products* నొక్కండి 😊","welcome_text_kn":"ನಮಸ್ಕಾರ {{name}}! 👋 *{{business}}*ಗೆ ಸ್ವಾಗತ.\nಯಾವುದೇ ಉತ್ಪನ್ನದ ಬಗ್ಗೆ ಕೇಳಿ — ಬೆಲೆ, ಗಾತ್ರ, ಡೆಲಿವರಿ — ಅಥವಾ ಕೆಳಗೆ *Products* ಒತ್ತಿ 😊","welcome_text_bn":"নমস্কার {{name}}! 👋 *{{business}}*-এ স্বাগতম।\nযেকোনো পণ্য সম্পর্কে জিজ্ঞাসা করুন — দাম, সাইজ, ডেলিভারি — অথবা নিচে *Products* চাপুন 😊","welcome_text_gu":"નમસ્તે {{name}}! 👋 *{{business}}*માં આપનું સ્વાગત છે.\nકોઈપણ પ્રોડક્ટ વિશે પૂછો — કિંમત, સાઇઝ, ડિલિવરી — અથવા નીચે *Products* દબાવો 😊","welcome_text_pa":"ਸਤ ਸ੍ਰੀ ਅਕਾਲ {{name}}! 👋 *{{business}}* ਵਿੱਚ ਜੀ ਆਇਆਂ ਨੂੰ।\nਕਿਸੇ ਵੀ ਪ੍ਰੋਡਕਟ ਬਾਰੇ ਪੁੱਛੋ — ਕੀਮਤ, ਸਾਈਜ਼, ਡਿਲੀਵਰੀ — ਜਾਂ ਹੇਠਾਂ *Products* ਦਬਾਓ 😊","welcome_text_mg":"Namaskaram {{name}}! 👋 *{{business}}*-ilekku swagatham.\nEthu product-ine kurichum chodikkaam — vila, size, delivery — allenkil thaazhe *Products* tap cheyyoo 😊","welcome_text_hi":"नमस्ते {{name}}! 👋 *{{business}}* में आपका स्वागत है।\nकिसी भी प्रोडक्ट के बारे में पूछिए — कीमत, साइज़, डिलीवरी — या नीचे *प्रोडक्ट देखें* पर टैप कीजिए 😊","welcome_text_ar":"مرحباً {{name}}! 👋 أهلاً بك في *{{business}}*.\nاسألني عن أي منتج — السعر، المقاسات، التوصيل — أو اضغط على *عرض المنتجات* بالأسفل 😊","fallback_text_ta":"மன்னிக்கவும், புரியவில்லை 🙈\nபொருளின் பெயரை எழுதுங்கள், அல்லது விலை / டெலிவரி பற்றி கேளுங்கள்.","fallback_text_te":"క్షమించండి, అర్థం కాలేదు 🙈\nప్రొడక్ట్ పేరు రాయండి, లేదా ధర / డెలివరీ గురించి అడగండి.","fallback_text_kn":"ಕ್ಷಮಿಸಿ, ಅರ್ಥವಾಗಲಿಲ್ಲ 🙈\nಉತ್ಪನ್ನದ ಹೆಸರು ಬರೆಯಿರಿ, ಅಥವಾ ಬೆಲೆ / ಡೆಲಿವರಿ ಬಗ್ಗೆ ಕೇಳಿ.","fallback_text_bn":"দুঃখিত, বুঝতে পারিনি 🙈\nপণ্যের নাম লিখুন, অথবা দাম / ডেলিভারি সম্পর্কে জিজ্ঞাসা করুন।","fallback_text_gu":"માફ કરશો, સમજાયું નહીં 🙈\nપ્રોડક્ટનું નામ લખો, અથવા કિંમત / ડિલિવરી વિશે પૂછો.","fallback_text_pa":"ਮਾਫ਼ ਕਰਨਾ, ਸਮਝ ਨਹੀਂ ਆਇਆ 🙈\nਪ੍ਰੋਡਕਟ ਦਾ ਨਾਮ ਲਿਖੋ, ਜਾਂ ਕੀਮਤ / ਡਿਲੀਵਰੀ ਬਾਰੇ ਪੁੱਛੋ।","fallback_text_mg":"Kshamikkanam, manassilaayilla 🙈\nOru product-nte peru type cheyyoo, allenkil vila / delivery chodikkoo.","fallback_text_hi":"माफ़ कीजिए, बात समझ नहीं आई 🙈\nप्रोडक्ट का नाम लिखिए, कीमत या डिलीवरी के बारे में पूछिए, या नीचे टैप कीजिए।","fallback_text_ar":"عذراً، لم أفهم ذلك تماماً 🙈\nاكتب اسم المنتج، أو اسأل عن السعر أو التوصيل، أو اضغط بالأسفل.","handoff_text_ta":"நன்றி! எங்கள் குழுவில் ஒருவர் விரைவில் இங்கே பதில் அளிப்பார் 🙏","handoff_text_te":"ధన్యవాదాలు! మా టీమ్‌లో ఒకరు త్వరలో ఇక్కడ జవాబిస్తారు 🙏","handoff_text_kn":"ಧನ್ಯವಾದ! ನಮ್ಮ ತಂಡದ ಒಬ್ಬರು ಶೀಘ್ರದಲ್ಲೇ ಇಲ್ಲಿ ಉತ್ತರಿಸುತ್ತಾರೆ 🙏","handoff_text_bn":"ধন্যবাদ! আমাদের টিমের একজন শীঘ্রই এখানে উত্তর দেবেন 🙏","handoff_text_gu":"આભાર! અમારી ટીમમાંથી કોઈ ટૂંક સમયમાં અહીં જવાબ આપશે 🙏","handoff_text_pa":"ਧੰਨਵਾਦ! ਸਾਡੀ ਟੀਮ ਵਿੱਚੋਂ ਕੋਈ ਜਲਦੀ ਇੱਥੇ ਜਵਾਬ ਦੇਵੇਗਾ 🙏","handoff_text_mg":"Nanni! Njangalude team-ile oraal udane ivide marupadi tharum 🙏","handoff_text_hi":"धन्यवाद! हमारी टीम का कोई सदस्य जल्द ही यहीं जवाब देगा 🙏","handoff_text_ar":"شكراً لك! سيرد عليك أحد أعضاء فريقنا هنا قريباً 🙏","menu_header_mg":"Njangalude products","menu_header_hi":"हमारे प्रोडक्ट","menu_header_ar":"منتجاتنا","menu_header_ta":"எங்கள் பொருட்கள்","menu_header_te":"మా ప్రొడక్ట్స్","menu_header_kn":"ನಮ್ಮ ಉತ್ಪನ್ನಗಳು","menu_header_bn":"আমাদের পণ্য","menu_header_gu":"અમારી પ્રોડક્ટ્સ","menu_header_pa":"ਸਾਡੇ ਪ੍ਰੋਡਕਟ","menu_body_ta":"ஒரு பொருளைத் தேர்ந்தெடுங்கள் — புகைப்படம், விவரங்கள், குரல் செய்தி கிடைக்கும்.","menu_body_te":"ఒక ప్రొడక్ట్ ఎంచుకోండి — ఫోటో, వివరాలు, వాయిస్ నోట్ వస్తాయి.","menu_body_kn":"ಒಂದು ಉತ್ಪನ್ನ ಆಯ್ಕೆಮಾಡಿ — ಫೋಟೋ, ವಿವರಗಳು, ವಾಯ್ಸ್ ನೋಟ್ ಸಿಗುತ್ತದೆ.","menu_body_bn":"একটি পণ্য বেছে নিন — ছবি, বিস্তারিত ও ভয়েস নোট পাবেন।","menu_body_gu":"એક પ્રોડક્ટ પસંદ કરો — ફોટો, વિગતો અને વૉઇસ નોટ મળશે.","menu_body_pa":"ਇੱਕ ਪ੍ਰੋਡਕਟ ਚੁਣੋ — ਫੋਟੋ, ਜਾਣਕਾਰੀ ਅਤੇ ਵੌਇਸ ਨੋਟ ਮਿਲੇਗਾ।","menu_body_mg":"Oru product thiranjedukkoo — photo, details, voice note ellaam kittum.","menu_body_hi":"कोई प्रोडक्ट चुनिए — फ़ोटो, डिटेल्स और वॉइस नोट मिलेंगे।","menu_body_ar":"اختر منتجاً لتحصل على التفاصيل الكاملة والصور ورسالة صوتية.","optout_text_mg":"Ningale unsubscribe cheythu. Ini automatic messages varilla. Veendum thudangaan START ennu ayakkoo.","optout_text_hi":"आपको अनसब्सक्राइब कर दिया गया है, अब ऑटोमैटिक मैसेज नहीं आएँगे। दोबारा शुरू करने के लिए START भेजिए।","optout_text_ar":"تم إلغاء اشتراكك ولن تصلك رسائل تلقائية. أرسل START في أي وقت للعودة.","optin_text_ml":"വീണ്ടും സ്വാഗതം! ഇനി മറുപടികൾ ലഭിക്കും. പ്രോഡക്റ്റുകൾ കാണാൻ *menu* എന്ന് ടൈപ്പ് ചെയ്യൂ.","optin_text_mg":"Thirike swagatham! Ini marupadikal kittum. Products kaanaan *menu* ennu type cheyyoo.","optin_text_hi":"फिर से स्वागत है! अब आपको जवाब मिलेंगे। प्रोडक्ट देखने के लिए *menu* लिखिए।","optin_text_ar":"أهلاً بعودتك! ستصلك الردود مجدداً. اكتب *menu* لعرض المنتجات."}, intents: {"price":{"label":"Price","product":true,"chat":false,"words":["fee","fees","consultation fee","charge","price","prices","cost","rate","rates","how much","kitna","kitne","kitni","kitne ka","kitne ki","kya rate","daam","dam","mrp","charges","charge","rupees","amount","pricing","kimat","keemat","price kya","വില","എത്രയാ","എത്ര രൂപ","എത്ര ആണ്","റേറ്റ്","വിലയെന്ത്","വിലയെത്ര","vila","ethrayanu","ethra aanu","ethra roopa","rate entha","vila entha","vilayenthu","ethra roopa","पैसे","पैसा","फीस","फ़ीस","चार्ज","शुल्क","लगेंगे","लगेगा","कितने","கட்டணம்","ఫీజు","ಶುಲ್ಕ","ফি","ફી","ਫੀਸ","விலை","எவ்வளவு","ధర","ఎంత","ಬೆಲೆ","ಎಷ್ಟು","দাম","কত","કિંમત","કેટલા","ਕੀਮਤ","ਕਿੰਨੇ","कीमत","दाम","कितने का","कितने की","कितना","रेट","प्राइस","मूल्य","سعر","بكم","كم سعر","كم الثمن","ثمن","قيمه","تكلفه"]},"stock":{"label":"Availability","product":true,"chat":false,"words":["available","availability","in stock","stock","milega","milegi","mil jayega","do you have","have it","still there","sold out","hai kya","ഉണ്ടോ","സ്റ്റോക്ക്","കിട്ടുമോ","ലഭ്യമാണോ","ലഭിക്കുമോ","undo","stock undo","kittumo","kittuo","kittum","labhyamano","இருக்கா","கிடைக்குமா","ఉందా","దొరుకుతుందా","ಇದೆಯಾ","ಸಿಗುತ್ತಾ","আছে","પાસે છે","મળશે","ਮਿਲੇਗਾ","उपलब्ध","स्टॉक","मिलेगा","मिलेगी","है क्या","मौजूद","متوفر","موجود","متاح","عندكم","يوجد"]},"size":{"label":"Size / measurements","product":true,"chat":false,"words":["size","sizes","measurement","measurements","length","width","height","fit","fitting","dimension","dimensions","inch","inches","cm","xl","xxl","weight","kitna bada","naap","സൈസ്","വലിപ്പം","അളവ്","നീളം","valippam","alavu","neelam","size entha","साइज़","साइज","नाप","माप","مقاس","مقاسات","حجم","قياس"]},"colour":{"label":"Colours","product":true,"chat":false,"words":["colour","color","colours","colors","shade","shades","rang","other colour","other color","which colours","which colors","നിറം","നിറങ്ങൾ","കളർ","കളറുകൾ","niram","nirangal","colour undo","color undo","रंग","कलर","لون","الوان"]},"material":{"label":"Material / quality","product":true,"chat":false,"words":["material","fabric","quality","made of","made from","kapda","original","genuine","durable","മെറ്റീരിയൽ","ക്വാളിറ്റി","തുണി","ഗുണനിലവാരം","ഒറിജിനൽ","thuni","quality engane","original ano","कपड़ा","मटीरियल","फैब्रिक","خامه","قماش","ماده"]},"discount":{"label":"Discount / offer","product":true,"chat":false,"words":["discount","offer","offers","sale","less","kam","best price","final price","last price","deal","coupon","kuch kam","thoda kam","bargain","കുറവ്","കുറച്ച്","ഡിസ്കൗണ്ട്","ഓഫർ","kuravu","kurachu","kurachu tharumo","offer undo","discount undo","छूट","डिस्काउंट","ऑफ़र","ऑफर","सेल","خصم","تخفيض","عرض","عروض","تخفيضات"]},"media":{"label":"Photos / details","product":true,"chat":false,"words":["photo","photos","pic","pics","picture","pictures","image","images","video","videos","show me","dikhao","dikha do","details","detail","more info","information","tell me about","catalogue of","ഫോട്ടോ","ചിത്രം","വീഡിയോ","കാണിക്കൂ","കാണിക്കാമോ","വിവരങ്ങൾ","ഡീറ്റെയിൽസ്","photo ayakku","kanikku","kanikkamo","video ayakku","details ayakku","फोटो","फ़ोटो","तस्वीर","वीडियो","दिखाओ","दिखाइए","صوره","صور","فيديو","ارني"]},"order":{"label":"Order / buy","product":true,"chat":false,"words":["appointment","appointments","appoinment","apointment","appt","booking","book a slot","slot","reserve","reservation","അപ്പോയിന്റ്മെന്റ്","ബുക്കിംഗ്","appointment venam","book cheyyamo","book cheyyanam","order","buy","book","purchase","want to buy","i want","i will take","lena hai","chahiye","confirm order","place order","kharidna","ഓർഡർ","വാങ്ങണം","വാങ്ങാം","വേണം","ബുക്ക്","venam","vanganam","vangam","order cheyyanam","book cheyyu","अपॉइंटमेंट","अपोइंटमेंट","बुकिंग","बुक करना","बुक","حجز","موعد","احجز","அப்பாயின்ட்மென்ட்","அப்பாயிண்ட்மெண்ட்","புக்","అపాయింట్‌మెంట్","బుక్","ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್","ಬುಕ್","অ্যাপয়েন্টমেন্ট","বুক","એપોઇન્ટમેન્ટ","બુક","ਅਪੌਇੰਟਮੈਂਟ","ਬੁੱਕ","ஆர்டர்","ఆర్డర్","ಆರ್ಡರ್","অর্ডার","ઓર્ડર","ਆਰਡਰ","ऑर्डर","खरीदना","लेना है","बुक करो","اطلب","طلب","اريد","شراء","اشتري","احجز"]},"delivery":{"label":"Delivery","product":false,"chat":false,"words":["delivery","deliver","shipping","ship","courier","dispatch","kab tak","how many days","when will i get","reach","pincode","pin code","kab milega","delivery charge","ഡെലിവറി","എത്ര ദിവസം","എപ്പോൾ കിട്ടും","എപ്പോ കിട്ടും","കൊറിയർ","അയക്കുമോ","eppo kittum","eppol kittum","ethra divasam","ayakkumo","delivery undo","டெலிவரி","డెలివరీ","ಡೆಲಿವರಿ","ডেলিভারি","ડિલિવરી","ਡਿਲੀਵਰੀ","डिलीवरी","कब तक","कब मिलेगा","शिपिंग","पहुंचेगा","पहुँचेगा","توصيل","شحن","متى يصل","يوصل"]},"payment":{"label":"Payment","product":false,"chat":false,"words":["payment","pay","upi","gpay","google pay","phonepe","paytm","card","bank transfer","cod","cash on delivery","emi","qr code","account number","പേയ്മെന്റ്","പണം","ഗൂഗിൾ പേ","യുപിഐ","ക്യാഷ് ഓൺ ഡെലിവറി","gpay undo","cash on delivery undo","payment engane","பணம்","பேமெண்ட்","చెల్లింపు","ಪಾವತಿ","পেমেন্ট","ચુકવણી","ਭੁਗਤਾਨ","पेमेंट","भुगतान","कैश ऑन डिलीवरी","यूपीआई","دفع","الدفع عند الاستلام","تحويل","بطاقه","كاش"]},"returns":{"label":"Returns / warranty","product":false,"chat":false,"words":["return","returns","exchange","refund","replace","replacement","warranty","guarantee","damaged","broken","റിട്ടേൺ","മാറ്റി തരുമോ","എക്സ്ചേഞ്ച്","വാറന്റി","ഗ്യാരന്റി","maatti tharumo","mati tharumo","return undo","warranty undo","रिटर्न","वापस","वापसी","बदलना","एक्सचेंज","ارجاع","استرجاع","استبدال","تبديل"]},"location":{"label":"Address / location","product":false,"chat":false,"words":["where is","where are","located","how to reach","how do i reach","route","landmark","parking","clinic address","evide aanu","എവിടെയാണ്","address","location","where are you","shop address","store address","visit","kaha","kahan","map","directions","where is your shop","സ്ഥലം","അഡ്രസ്","വിലാസം","എവിടെ","ഷോപ്പ് എവിടെ","evide","evideya","sthalam","shop evide","location ayakku","पता","कहाँ","कहां","दुकान","लोकेशन","عنوان","وين","اين","موقع","المحل"]},"hours":{"label":"Opening hours","product":false,"chat":false,"words":["timing","timings","open","opening","closing","hours","working hours","kab khulta","what time","sunday","holiday","സമയം","എപ്പോൾ തുറക്കും","ഞായർ","ഞായറാഴ്ച","samayam","eppo thurakkum","eppol thurakkum","sunday open ano","समय","कब खुलता","टाइमिंग","खुला","ساعات","الدوام","متى تفتحون","مفتوح","اوقات","مواعيد"]},"greeting":{"label":"Greeting","product":false,"chat":true,"words":["hi","hello","hey","hii","hiii","hlo","helo","namaste","namaskar","good morning","good afternoon","good evening","gm","yo","hey there","salaam","sat sri akal","vanakkam","നമസ്കാരം","ഹായ്","ഹലോ","namaskaram","வணக்கம்","నమస్కారం","ನಮಸ್ಕಾರ","নমস্কার","નમસ્તે","ਸਤ ਸ੍ਰੀ ਅਕਾਲ","नमस्ते","नमस्कार","हेलो","हाय","राम राम","مرحبا","السلام عليكم","اهلا","هلا","صباح الخير","مساء الخير"]},"thanks":{"label":"Thanks","product":false,"chat":true,"words":["thanks","thank you","thank u","thx","ty","tnx","shukriya","dhanyavad","dhanyawad","thanku","thankyou","നന്ദി","താങ്ക്സ്","വളരെ നന്ദി","nanni","valare nanni","நன்றி","ధన్యవాదాలు","ಧನ್ಯವಾದ","ধন্যবাদ","આભાર","ਧੰਨਵਾਦ","धन्यवाद","शुक्रिया","थैंक्स","थैंक यू","شكرا","مشكور","يعطيك العافيه"]},"bye":{"label":"Goodbye","product":false,"chat":true,"words":["bye","goodbye","see you","ok bye","tc","take care","good night","gn","alvida","ബൈ","പിന്നെ കാണാം","pinne kanam","अलविदा","बाय","फिर मिलेंगे","مع السلامه","باي","وداعا"]},"howareyou":{"label":"How are you","product":false,"chat":true,"words":["how are you","how r u","how are u","kaise ho","kaise hain","kya haal","whats up","sup","സുഖമാണോ","സുഖമല്ലേ","സുഖം","sukhamano","sugamano","sukhamalle","enthokke und","कैसे हो","कैसे हैं","क्या हाल है","كيف حالك","كيفك","شلونك"]},"bot":{"label":"Are you a bot?","product":false,"chat":true,"words":["are you a bot","are you bot","is this a bot","robot","are you human","real person","automated","are you real","bot hai","machine","ബോട്ട് ആണോ","മനുഷ്യൻ ആണോ","bot ano","manushyan ano","aalano","बॉट","रोबोट","क्या आप इंसान","मशीन","روبوت","بوت","هل انت انسان"]},"yes":{"label":"Yes","product":false,"chat":true,"words":["yes","yeah","yep","yup","haan","han","ha","ji","haan ji","ji haan","sure","yes please","pakka","confirm","book it","yes order","അതെ","ഉവ്വ്","ആം","വേണം","athe","uvvu","aam","venam","ஆமா","சரி","అవును","ಹೌದು","হ্যাঁ","હા","ਹਾਂ","हाँ","हां","जी हाँ","जी","ज़रूर","बिल्कुल","نعم","ايوه","اكيد","تمام"]},"ok":{"label":"OK","product":false,"chat":true,"words":["ok","okay","k","kk","ok done","done","theek hai","thik hai","chalega","fine","alright","cool","great","nice","good","hmm","hm","ശരി","ഓക്കെ","ഓക്കേ","shari","sheri","seri","ठीक है","ओके","अच्छा","حسنا","اوكي","ماشي","طيب"]},"no":{"label":"No","product":false,"chat":true,"words":["no","nope","nahi","nahin","not now","na","no thanks","nhi","ഇല്ല","വേണ്ട","illa","venda","vendaa","இல்லை","వద్దు","ಬೇಡ","না","ના","ਨਹੀਂ","नहीं","नही","रहने दो","لا","لا شكرا","مو الحين"]},"urgent":{"label":"Urgent / emergency","product":false,"chat":true,"words":["emergency","urgent","urgently","severe pain","unbearable pain","accident","i fell","fell down","cant move","can t move","cannot move","bleeding","unconscious","chest pain","not breathing","അത്യാവശ്യം","അപകടം","വീണു","urgent aanu","apakadam","veenu","इमरजेंसी","तुरंत","बहुत दर्द","गिर गया","गिर गई","दुर्घटना","طوارئ","عاجل","حادث"]},"agent":{"label":"Talk to a person","product":false,"chat":false,"words":["talk to","speak to","speak with","call back","callback","call me back","talk with","agent","human","person","call me","customer care","support","talk to someone","representative","manager","owner","baat karni hai","call karo","ആളെ","വിളിക്കൂ","വിളിക്കാമോ","സംസാരിക്കണം","കസ്റ്റമർ കെയർ","vilikku","vilikkamo","samsarikkanam","एजेंट","इंसान","व्यक्ति से बात","कॉल करो","बात करनी है","موظف","خدمه العملاء","اكلم شخص","اتصل بي","مدير"]}} };
 })();

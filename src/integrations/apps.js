@@ -20,6 +20,9 @@ const EVENTS = {
   'contact.created': 'New customer (first message)',
   'order.received': 'Cart order from your WhatsApp catalog',
   'booking.requested': 'Appointment request (service businesses)',
+  'booking.confirmed': 'Appointment confirmed',
+  'booking.cancelled': 'Appointment cancelled',
+  'booking.moved': 'Appointment moved to another time',
   'chat.needs_reply': 'A chat needs you (bot handed over)',
   'message.status': 'Message delivered / read / failed',
 };
@@ -60,8 +63,12 @@ function headline(event, d) {
       return `🆕 New customer ${who(c)}${d.message?.text ? `: ${d.message.text}` : ''}`;
     case 'order.received':
       return `🛒 Order from ${who(c)}\n${d.order?.summary || ''}`;
+    case 'booking.confirmed':
+    case 'booking.cancelled':
+    case 'booking.moved':
+      return `📅 Appointment ${event.split('.')[1]}: ${who(c)}\n${d.booking?.service || ''} — ${d.booking?.when_text || ''}`;
     case 'booking.requested':
-      return `📅 Appointment request from ${who(c)}\n${d.booking?.service || 'Service to confirm'} — ${d.booking?.when || 'time to confirm'}`;
+      return `📅 Appointment request from ${who(c)}\n${d.booking?.service || 'Service to confirm'} — ${d.booking?.when_text || 'time to confirm'}`;
     case 'chat.needs_reply':
       return `🙋 ${who(c)} needs you${d.reason ? ` — ${d.reason}` : ''}`;
     case 'message.status':
@@ -85,7 +92,7 @@ function row(event, d, at) {
     message:
       d.message?.text ||
       d.order?.summary ||
-      (d.booking ? `${d.booking.service || '?'} — ${d.booking.when || '?'}` : '') ||
+      (d.booking ? `${d.booking.service || '?'} — ${d.booking.when_text || d.booking.when || '?'}` : '') ||
       d.reason ||
       '',
     type: d.message?.type || (d.order ? 'order' : d.booking ? 'booking' : ''),

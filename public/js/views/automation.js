@@ -46,7 +46,7 @@ views.rules = async () => {
          <div><h3>Business answers</h3><p class="muted">Questions about your shop in general — delivery, payment, returns, address, timings. The bot recognises the question in every language and sends your reply (and voice note).</p>
            <p class="muted small" style="margin-top:6px">Answers about one product (its price, colours, sizes) go on that product: <a class="link" data-goto="products">Products</a>.</p></div>
        </div>
-       <div class="row section-head"><h3 class="grow">Your answers <span class="muted small" id="faqCount"></span></h3><button class="btn primary" id="addAns">${ic('plus', 'sm')} Add answer</button></div>
+       <div class="row section-head"><h3 class="grow">Your answers <span class="muted small" id="faqCount"></span></h3><button class="btn" id="starterAns" title="Starter answers" aria-label="Starter answers">${ic('flow', 'sm')}<span class="hide-sm">Starter answers</span></button><button class="btn primary" id="addAns">${ic('plus', 'sm')} Add answer</button></div>
        <div class="card"><div id="faqEd">${loading()}</div></div>
        <div class="savebar"><span class="muted small grow" id="faqState">Changes are saved when you press Save</span><button class="btn primary" id="faqSave">${ic('check', 'sm')} Save answers</button></div>
      </div>
@@ -99,6 +99,17 @@ views.rules = async () => {
   const countFaq = () => ($('#faqCount').textContent = faq.length ? `· ${faq.length}` : '');
   countFaq();
   $('#addAns').onclick = ed.add;
+  $('#starterAns').onclick = () =>
+    starterAnswers(faq, (n) => {
+      ed.refresh();
+      countFaq();
+      $('#faqState').textContent = 'Starter answers added — read and edit each one, then press Save';
+      toast(
+        n
+          ? `Added ${n} starter answers — edit them to match your business, then Save`
+          : 'You already have these answers',
+      );
+    });
   $('#faqEd').addEventListener('input', () => {
     $('#faqState').textContent = 'You have unsaved changes';
     countFaq();
@@ -506,5 +517,105 @@ function ruleModal(rule) {
     } catch (e) {
       $('#rErr', s).textContent = e.message;
     }
+  };
+}
+
+// ---------- starter answers: common questions for clinics and salons, to edit before saving ----------
+const STARTERS = {
+  clinic: {
+    label: 'Clinic / physiotherapy',
+    items: [
+      [
+        'how many sessions, number of sessions, how many days, how many visits, recovery time, how long treatment',
+        'It depends on your condition — most patients need 6 to 10 sessions, 2–3 times a week. Your physiotherapist will tell you exactly after the first assessment.',
+      ],
+      [
+        'how long is a session, session duration, session time, how long does a session take',
+        'A session takes about 45 minutes. The first visit (assessment) takes 30–40 minutes.',
+      ],
+      [
+        'prescription, referral, doctor letter, need a doctor',
+        "You don't need a prescription — you can book directly. Please bring any reports or prescriptions you already have.",
+      ],
+      [
+        'what to wear, what should i bring, what to bring, reports, x-ray, mri, scan',
+        'Please wear loose, comfortable clothes and bring any X-ray, MRI or scan reports and prescriptions.',
+      ],
+      [
+        'insurance, cashless, mediclaim, claim',
+        'Yes, we give bills you can claim from your health insurance. Ask us if your insurer offers cashless treatment here.',
+      ],
+      [
+        'cancel, reschedule, change appointment, postpone, change time',
+        "No problem — tell us the new day and time here, at least 2 hours before your appointment, and we'll move it.",
+      ],
+      [
+        'female, lady, woman therapist, female doctor, lady physio',
+        'Yes, we have female physiotherapists. Just mention it when you book.',
+      ],
+      [
+        'hurt, hurts, does it hurt, painful, is it painful',
+        "Physiotherapy is usually comfortable. You may feel mild soreness after the first sessions — that's normal and settles quickly.",
+      ],
+    ],
+  },
+  salon: {
+    label: 'Salon / spa',
+    items: [
+      [
+        'walk in, walk-in, without appointment, without booking',
+        'Walk-ins are welcome when a chair is free, but booking ahead guarantees your time.',
+      ],
+      [
+        'how long, how much time, duration',
+        "Most services take 30–60 minutes — we'll tell you the exact time when you book.",
+      ],
+      [
+        'cancel, reschedule, change appointment, postpone, change time',
+        "No problem — tell us the new day and time here, at least 2 hours before, and we'll move it.",
+      ],
+      [
+        'which products, brand, products used',
+        'We use professional, skin-friendly products. Ask us about a specific brand anytime.',
+      ],
+      [
+        'bridal, wedding makeup, bride, party makeup',
+        'Yes, we do bridal and party makeup — please book at least a week ahead.',
+      ],
+    ],
+  },
+};
+function starterAnswers(faq, done) {
+  const s = modal({
+    title: 'Starter answers',
+    body: `<p class="muted">Adds answers to questions customers often ask. They're written in general terms — <b>read and change each one to match your business</b>, then press Save. Nothing is sent until you save.</p>
+      <div class="radio-cards" style="margin-top:12px">${Object.entries(STARTERS)
+        .map(
+          ([k, v], i) =>
+            `<label class="radio-card"><input type="radio" name="starter" value="${k}" ${i === 0 ? 'checked' : ''}><span><b>${v.label}</b><small>${v.items.length} answers: ${esc(v.items.map((x) => x[0].split(',')[0]).join(', '))}</small></span></label>`,
+        )
+        .join('')}</div>`,
+    foot: `<button class="btn" data-close>Cancel</button><button class="btn primary" id="starterAdd">${ic('plus', 'sm')} Add answers</button>`,
+  });
+  $('#starterAdd', s).onclick = () => {
+    const set = STARTERS[$('[name=starter]:checked', s).value];
+    const have = new Set(
+      faq
+        .filter((a) => a.intent === 'custom')
+        .map((a) =>
+          String(a.words || '')
+            .split(',')[0]
+            .trim()
+            .toLowerCase(),
+        ),
+    );
+    let n = 0;
+    for (const [words, text] of set.items) {
+      if (have.has(words.split(',')[0].trim().toLowerCase())) continue;
+      faq.push({ intent: 'custom', words, text, voice: null });
+      n++;
+    }
+    closeModal();
+    done(n);
   };
 }

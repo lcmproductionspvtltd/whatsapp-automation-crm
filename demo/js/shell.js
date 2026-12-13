@@ -5,6 +5,7 @@
 const NAV = [
   ['inbox', 'chat', 'Inbox', true],
   ['contacts', 'users', 'Contacts', true],
+  ['appointments', 'calendar', 'Appointments', true],
   ['products', 'bag', 'Products', true],
   ['rules', 'zap', 'Automation', true],
   ['templates', 'template', 'Templates'],
@@ -19,8 +20,9 @@ const teamRole = () => (me && me.workspace_id ? me.team_role : null);
 const isAgent = () => teamRole() === 'agent';
 function canOpen(view) {
   if (view === 'accounts') return me.role === 'owner';
+  if (view === 'appointments') return isSvc(); // service businesses only
   const r = teamRole();
-  if (r === 'agent') return ['inbox', 'contacts', 'products', 'templates', 'options'].includes(view);
+  if (r === 'agent') return ['inbox', 'appointments', 'contacts', 'products', 'templates', 'options'].includes(view);
   if (r === 'manager') return !['connect', 'integrations', 'accounts'].includes(view);
   return true;
 }

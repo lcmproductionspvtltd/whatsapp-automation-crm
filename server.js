@@ -248,40 +248,49 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// Fresh install: create the admin login
-const admin = auth.ensureAdmin();
-const owner = admin || auth.accounts().list.find((a) => a.role === 'owner');
-if (owner) {
-  applyEnv(getWs(owner.id)); // before initWs, so WA_VERIFY_TOKEN wins over a random one
-  initWs(owner.id);
-  // Hosts without a disk start empty: reload the owner's data from a backup link if one is set
-  if (admin && process.env.RESTORE_URL)
-    require('./src/backup')
-      .restoreFromUrl(getWs(owner.id), process.env.RESTORE_URL)
-      .then((ok) => ok && applyEnv(initWs(owner.id)));
-}
-
-// Secret for the local updater's safe shutdown, kept in the data folder (readable only by you)
 let LOCAL_KEY = '';
-try {
-  LOCAL_KEY = require('crypto').randomBytes(24).toString('hex');
-  fs.writeFileSync(path.join(store.DATA_DIR, '.local-key'), LOCAL_KEY, { mode: 0o600 });
-} catch {
-  LOCAL_KEY = '';
-}
+const cloud = require('./src/cloud-backup');
 
-server.listen(PORT, HOST, () => {
-  const lan = Object.values(os.networkInterfaces())
-    .flat()
-    .filter((i) => i && i.family === 'IPv4' && !i.internal)
-    .map((i) => i.address);
-  console.log('\n  ✅ iBill WhatsApp CRM is running');
-  console.log(`     On this computer:   http://localhost:${PORT}`);
-  for (const ip of lan) console.log(`     On your phone (same Wi-Fi): http://${ip}:${PORT}`);
-  console.log(`     Data folder:        ${store.DATA_DIR}\n`);
-  if (process.argv.includes('--tunnel') || process.env.TUNNEL === '1') tunnel.start(PORT);
-  if (process.argv.includes('--open')) {
-    const cmd = process.platform === 'win32' ? 'start ""' : process.platform === 'darwin' ? 'open' : 'xdg-open';
-    require('child_process').exec(`${cmd} http://localhost:${PORT}`);
+(async () => {
+  // Hosts without a disk (Render free plan) start empty: load the last cloud backup first
+  await cloud.restoreIfEmpty();
+
+  // Fresh install: create the admin login
+  const admin = auth.ensureAdmin();
+  const owner = admin || auth.accounts().list.find((a) => a.role === 'owner');
+  if (owner) {
+    applyEnv(getWs(owner.id)); // before initWs, so WA_VERIFY_TOKEN wins over a random one
+    initWs(owner.id);
+    // Hosts without a disk start empty: reload the owner's data from a backup link if one is set
+    if (admin && process.env.RESTORE_URL)
+      require('./src/backup')
+        .restoreFromUrl(getWs(owner.id), process.env.RESTORE_URL)
+        .then((ok) => ok && applyEnv(initWs(owner.id)));
   }
-});
+
+  // Secret for the local updater's safe shutdown, kept in the data folder (readable only by you)
+  try {
+    LOCAL_KEY = require('crypto').randomBytes(24).toString('hex');
+    fs.writeFileSync(path.join(store.DATA_DIR, '.local-key'), LOCAL_KEY, { mode: 0o600 });
+  } catch {
+    LOCAL_KEY = '';
+  }
+
+  server.listen(PORT, HOST, () => {
+    const lan = Object.values(os.networkInterfaces())
+      .flat()
+      .filter((i) => i && i.family === 'IPv4' && !i.internal)
+      .map((i) => i.address);
+    console.log('\n  ✅ iBill WhatsApp CRM is running');
+    console.log(`     On this computer:   http://localhost:${PORT}`);
+    for (const ip of lan) console.log(`     On your phone (same Wi-Fi): http://${ip}:${PORT}`);
+    console.log(`     Data folder:        ${store.DATA_DIR}\n`);
+    if (process.argv.includes('--tunnel') || process.env.TUNNEL === '1') tunnel.start(PORT);
+    if (process.argv.includes('--open')) {
+      const cmd = process.platform === 'win32' ? 'start ""' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+      require('child_process').exec(`${cmd} http://localhost:${PORT}`);
+    }
+  });
+
+  cloud.start();
+})();

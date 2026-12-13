@@ -809,7 +809,40 @@ function findProducts(products, a) {
       if (contains(a.text, a.tokens, k)) best = Math.max(best, norm(k).length + (norm(k) === norm(p.name) ? 2 : 0));
     if (best) out.push({ p, s: best });
   }
+  if (!out.length) return partialProducts(products, a);
   return out.sort((x, y) => y.s - x.s).map((x) => x.p);
+}
+
+// Part of a name: "knee pain" → Knee Pain Therapy; "pain therapy" → Back Pain Therapy + Knee Pain Therapy.
+// Used only when no full name or keyword matched, and only when the message isn't really about something
+// else (where are you, timings…) — so a common word alone ("pain", "home") never picks a product.
+const NAME_STOP = new Set(
+  'the and for with from our your new best special full basic premium pack set combo plus one two per day days hour hours session sessions package service services item items product products size small medium large'.split(
+    ' ',
+  ),
+);
+const nameWords = (name) =>
+  norm(name)
+    .split(' ')
+    .filter((w) => w.length >= 3 && !NAME_STOP.has(w) && !/^\d+$/.test(w));
+function partialProducts(products, a) {
+  if (!a.tokens.length || a.tokens.length > 12) return [];
+  const otherTopic = (a.intents || []).some((i) => INTENTS[i] && !INTENTS[i].product && !INTENTS[i].chat);
+  const freq = {};
+  const words = products.map((p) => [...new Set(nameWords(p.name))]);
+  for (const ws of words) for (const w of ws) freq[w] = (freq[w] || 0) + 1;
+  const out = [];
+  products.forEach((p, i) => {
+    const hits = words[i].filter((w) => a.tokens.some((t) => wordMatch(t, w)));
+    // two words of the name; or (when not about something else) one word only this product has,
+    // or a one/two-word message naming a word several products share ("saree")
+    const ok =
+      hits.length >= 2 || (!otherTopic && hits.some((w) => w.length >= 4 && (freq[w] === 1 || a.tokens.length <= 2)));
+    if (ok) out.push({ p, s: hits.length * 10 + hits.filter((w) => freq[w] === 1).length * 5 });
+  });
+  if (!out.length) return [];
+  out.sort((x, y) => y.s - x.s);
+  return out.filter((x) => x.s === out[0].s || x.s >= 20).map((x) => x.p);
 }
 
 /** Does a custom question (comma-separated words) match? */
