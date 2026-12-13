@@ -38,10 +38,17 @@ module.exports = {
         catalog: Boolean(ws.get('catalog_id')),
         tested: ws.get('setup_tested') === '1',
         workflows: ws._('workflows', []).some((w) => w.active),
+        appointments: Boolean(ws.get('appt_hours')),
         tech_provider: Boolean(m.tech_provider),
         platform: Boolean(P.app_id && P.config_id && P.app_secret),
       },
-      counts: { products: ws.products.length, answers },
+      counts: {
+        products: ws.products.length,
+        answers,
+        workflows: ws._('workflows', []).filter((w) => w.active).length,
+      },
+      business_type: ws.get('business_type'),
+      display_phone: ws.get('display_phone') || '',
       last_webhook_at: ws.get('last_webhook_at') || null,
     };
   },

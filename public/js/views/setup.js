@@ -1,22 +1,25 @@
 // Setup guide: step by step from a fresh install to a live WhatsApp bot, with live progress.
 'use strict';
 
+// Meta's pages (the settings page is the current one; the steps say where to click from there)
 const META = {
   suite: 'https://business.facebook.com',
-  security: 'https://business.facebook.com/settings/security',
-  systemUsers: 'https://business.facebook.com/settings/system-users',
+  settings: 'https://business.facebook.com/latest/settings',
   apps: 'https://developers.facebook.com/apps',
   waManager: 'https://business.facebook.com/wa/manage/home/',
   templates: 'https://business.facebook.com/wa/manage/message-templates/',
-  payment: 'https://business.facebook.com/billing_hub/payment_settings',
+  commerce: 'https://business.facebook.com/commerce',
 };
 const ext = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text} ${ic('external', 'xs')}</a>`;
 
 /**
  * The guide. `auto` steps are ticked by the app itself; the others are ticked by you ("Mark as done").
- * Each step: id, phase, title, why, how (list of instructions), actions.
+ * `optional` steps don't count towards finishing. Each step: id, phase, title, why, how, actions.
  */
 function setupSteps(d) {
+  const type = d.business_type || 'shop';
+  const things = { shop: 'products', services: 'services', both: 'products and services' }[type];
+  const menu = { shop: 'Products', services: 'Services', both: 'Catalog' }[type];
   return [
     // ---------- 1. Your CRM ----------
     {
@@ -39,8 +42,8 @@ function setupSteps(d) {
       why: 'Your business name is used in greetings: “Welcome to <i>Your Shop</i>”.',
       how: [
         'Open <b>Settings</b> → <b>General</b> → <b>Business name</b>.',
-        'Optionally set an <b>Assistant name</b> (e.g. Riya) and pick your <b>Time zone</b> on the same tab.',
-        'Choose the languages you reply in under <b>Settings → Languages</b> — English, Malayalam, Manglish, Hindi, Arabic.',
+        'On the same tab choose <b>What does your business offer?</b> — products, services &amp; appointments, or both — and your <b>Time zone</b>. Optionally give the assistant a name (e.g. Riya).',
+        'Choose the languages you reply in under <b>Settings → Languages</b> — 11 to pick from, including English, Malayalam, Manglish, Hindi, Tamil and Arabic.',
       ],
       actions: [
         { label: 'Business details', settings: 'general' },
@@ -57,7 +60,7 @@ function setupSteps(d) {
       how: [
         `Open ${ext(META.suite, 'Meta Business Suite')} and log in with your Facebook account.`,
         'If you have no business yet: <b>Create a business portfolio</b> → enter your business name, your name and work email.',
-        `Go to ${ext(META.security, 'Business settings → Security centre')} → <b>Business verification</b> → <b>Start verification</b>.`,
+        `Open ${ext(META.settings, 'Business settings')} → <b>Security centre</b> → <b>Business verification</b> → <b>Start verification</b>.`,
         'Enter your legal business name, address, phone and website exactly as on your documents, then upload a proof (e.g. GST certificate, certificate of incorporation, utility bill).',
         'Verification usually takes 1–3 working days. You can continue with the next steps meanwhile.',
       ],
@@ -83,13 +86,13 @@ function setupSteps(d) {
       why: 'The token lets the CRM send messages for you. The test token on the API page expires after 24 hours, so make a permanent one.',
       how: [
         'In your app: <b>WhatsApp → API Setup</b> → <b>Add phone number</b>. Enter your business display name, then verify the number with the SMS or call code.',
-        '<b>Number already on the WhatsApp Business app and you want to keep the app?</b> Skip adding it here and use the one-click connect with coexistence (step 14).',
+        '<b>Number already on the WhatsApp Business app and you want to keep the app?</b> Skip adding it here and use one-click connect on the <b>Connect</b> page (“I already use this number in the WhatsApp Business app”) — the owner sets it up under <b>Extras</b>.',
         'On the same page copy the <b>Phone number ID</b> and <b>WhatsApp Business Account ID</b>.',
-        `Open ${ext(META.systemUsers, 'Business settings → Users → System users')} → <b>Add</b> → name it “CRM”, role <b>Admin</b>.`,
+        `Open ${ext(META.settings, 'Business settings')} → <b>Users</b> → <b>System users</b> → <b>Add</b> → name it “CRM”, role <b>Admin</b>.`,
         '<b>Assign assets</b>: your app (Full control) and your WhatsApp account (Full control).',
         '<b>Generate token</b> → choose your app → expiry <b>Never</b> → tick <b>whatsapp_business_messaging</b> and <b>whatsapp_business_management</b> → copy the token.',
       ],
-      actions: [{ label: 'Open System users', href: META.systemUsers }],
+      actions: [{ label: 'Open Business settings', href: META.settings }],
     },
 
     // ---------- 3. Connect ----------
@@ -116,7 +119,7 @@ function setupSteps(d) {
         `Callback URL: <code>${esc(d.webhook_url)}</code>`,
         `Verify token: <code>${esc(d.verify_token)}</code>`,
         'Click <b>Verify and save</b>, then under <b>Webhook fields</b> press <b>Subscribe</b> next to <b>messages</b>.',
-        'Running on your own computer? Start the CRM with the desktop launcher so it gets a public <b>https://</b> address, and use that address here.',
+        'Running on your own computer? Start it with the launcher (<b>Setup.command</b> / <b>Setup-Windows.bat</b>): it gets a public <b>https://</b> address — use that here once. It changes on every start, and the app tells Meta the new one by itself (see <b>Connect</b>).',
         'Send “hi” to your business number from another phone — this step turns green when the first message arrives.',
       ],
       actions: [
@@ -142,15 +145,33 @@ function setupSteps(d) {
       id: 'products',
       phase: 4,
       auto: true,
-      title: 'Add your products',
-      why: 'The bot answers product questions with the photo, price, details and your voice note.',
+      title: `Add your ${things}`,
+      why: 'The bot answers questions with the photo, price or fee, details and your voice note.',
       how: [
-        'Open <b>Products → Add product</b>.',
-        'Add a photo, price, short description and the <b>keywords</b> customers type (English and Malayalam).',
-        'Record a <b>voice note</b> about the product — it is sent automatically with the details.',
+        `Open <b>${menu}</b> → <b>Add</b>.${type === 'both' ? ' Mark each one as a <b>Product</b> (customers order it) or a <b>Service</b> (customers book a time).' : ''}`,
+        'Add a photo, price, short description and the <b>keywords</b> customers type, in your languages.',
+        'Record a <b>voice note</b> about it — it is sent automatically with the details.',
       ],
-      actions: [{ label: 'Open Products', go: 'products' }],
+      actions: [{ label: `Open ${menu}`, go: 'products' }],
     },
+    ...(type !== 'shop'
+      ? [
+          {
+            id: 'appointments',
+            phase: 4,
+            auto: true,
+            optional: true,
+            title: 'Set your opening hours for appointments (optional)',
+            why: 'The bot only offers free times inside your opening hours, so customers never book a closed day or a full slot.',
+            how: [
+              'Open <b>Appointments</b> → <b>Opening hours</b>.',
+              'Set the days and times you are open, how long one appointment takes and how many people fit in one slot.',
+              'Choose whether bookings are confirmed automatically or by your team.',
+            ],
+            actions: [{ label: 'Open Appointments', go: 'appointments' }],
+          },
+        ]
+      : []),
     {
       id: 'answers',
       phase: 4,
@@ -159,8 +180,8 @@ function setupSteps(d) {
       why: 'Price and availability are answered automatically; add size, colours, delivery, payment and anything else customers ask.',
       how: [
         'In a product: <b>Answers to customer questions</b> → add Colours, Size, Material… (text and/or voice, in each of your languages).',
-        'For the whole business: <b>Automation → Answers</b> → Delivery, Payment, Returns, Address, Timings.',
-        '<b>Automation → Setup guide</b> walks you through the whole bot step by step.',
+        'For the whole business: <b>Automation → Answers</b> → Delivery, Payment, Returns, Address, Timings — or press <b>Starter answers</b> for ready ones for your kind of business.',
+        '<b>Automation → Guide</b> walks you through the whole bot step by step.',
       ],
       actions: [{ label: 'Automation guide', go: 'rules', tab: 'guide' }],
     },
@@ -168,7 +189,8 @@ function setupSteps(d) {
       id: 'workflows',
       phase: 4,
       auto: true,
-      title: 'Build your automation (workflows)',
+      optional: true,
+      title: 'Build your automation — workflows (optional)',
       why: 'Follow-ups, appointment reminders, review requests, order alerts and team alerts — made for your type of business in one minute.',
       how: [
         'Open <b>Automation → Workflows → Build for my business</b>.',
@@ -192,6 +214,7 @@ function setupSteps(d) {
     {
       id: 'templates',
       phase: 4,
+      optional: true,
       title: 'Create message templates (optional)',
       why: 'WhatsApp lets you start a chat, or reply after 24 hours, only with a template Meta approved.',
       how: [
@@ -205,11 +228,12 @@ function setupSteps(d) {
       id: 'catalog',
       phase: 4,
       auto: true,
+      optional: true,
       title: 'Show your WhatsApp catalog (optional)',
       why: 'Customers browse your products inside WhatsApp, see prices and send you a cart.',
       how: [
-        `Create a catalog in ${ext('https://business.facebook.com/commerce', 'Commerce Manager')} and connect it to your number in WhatsApp Manager → <b>Catalog</b>.`,
-        'Open <b>Products → WhatsApp Catalog</b> → <b>Find my catalog</b> → <b>Import products</b>.',
+        `Create a catalog in ${ext(META.commerce, 'Commerce Manager')} and connect it to your number in WhatsApp Manager → <b>Catalog</b>.`,
+        `Open <b>${menu} → WhatsApp Catalog</b> → <b>Find my catalog</b> → <b>Import products</b>.`,
         'Choose whether the bot sends the native catalog item, and switch on the cart.',
       ],
       actions: [{ label: 'WhatsApp Catalog', go: 'products', productsTab: 'catalog' }],
@@ -221,6 +245,7 @@ function setupSteps(d) {
           {
             id: 'tech_provider',
             phase: 5,
+            optional: true,
             title: 'Become a Meta Tech Provider (for one-click connect)',
             why: 'Needed to keep using the WhatsApp Business app on the same number (coexistence), and to let client businesses connect with one click.',
             how: [
@@ -234,6 +259,7 @@ function setupSteps(d) {
             id: 'platform',
             phase: 5,
             auto: true,
+            optional: true,
             title: 'Set up one-click connect & coexistence',
             why: 'Adds “Connect in one click” to the Connect page, including “I already use this number in the WhatsApp Business app”.',
             how: [
@@ -268,10 +294,11 @@ views.setup = async () => {
     return fail(e);
   }
   const steps = setupSteps(d);
-  const required = steps.filter((s) => s.phase < 5 && s.id !== 'templates' && s.id !== 'catalog');
+  const required = steps.filter((s) => !s.optional);
   const doneCount = required.filter((s) => d.done[s.id]).length;
   const pct = Math.round((doneCount / required.length) * 100);
-  const next = steps.find((s) => !d.done[s.id] && s.phase < 5);
+  const next = required.find((s) => !d.done[s.id]); // the next step that still has to be done
+  const finished = !next;
 
   const stepHtml = (s, n) => {
     const done = Boolean(d.done[s.id]);
@@ -287,7 +314,7 @@ views.setup = async () => {
         <summary>
           <span class="step-n">${done ? ic('check', 'sm') : n}</span>
           <span class="grow"><b>${s.title}</b><small>${s.why}</small></span>
-          ${done ? '<span class="pill">Done</span>' : s.auto ? '<span class="pill gray">Checks itself</span>' : '<span class="pill amber">To do</span>'}
+          ${done ? '<span class="pill">Done</span>' : s.optional ? '<span class="pill gray">Optional</span>' : s.auto ? '<span class="pill gray">Checks itself</span>' : '<span class="pill amber">To do</span>'}
         </summary>
         <ol class="step-how">${s.how.map((h) => `<li>${h}</li>`).join('')}</ol>
         <div class="row wrap step-actions">${buttons}
@@ -300,24 +327,61 @@ views.setup = async () => {
   const numbers = {};
   steps.forEach((s, i) => (numbers[s.id] = i + 1));
   const phases = [...new Set(steps.map((s) => s.phase))];
-  const phaseDone = (ph) =>
-    steps.filter((s) => s.phase === ph).every((s) => d.done[s.id] || s.id === 'templates' || s.id === 'catalog');
+  const phaseDone = (ph) => steps.filter((s) => s.phase === ph).every((s) => d.done[s.id] || s.optional);
+  // "2/3" counts the required steps; optional ones are mentioned separately
+  const phaseCount = (ph) => {
+    const all = steps.filter((s) => s.phase === ph);
+    const req = all.filter((s) => !s.optional);
+    const opt = all.length - req.length;
+    if (!req.length) return 'optional';
+    return `${req.filter((s) => d.done[s.id]).length}/${req.length}${opt ? ` · +${opt} optional` : ''}`;
+  };
   const showPhase = setupPhase && phases.includes(setupPhase) ? setupPhase : next ? next.phase : phases[0];
+  const last = phases.indexOf(showPhase) === phases.length - 1;
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const top = finished
+    ? `<div class="card setup-done">
+        <div class="sd-icon">🎉</div>
+        <div class="grow"><h2>Setup complete — your WhatsApp bot is live</h2>
+          <p class="muted">${[
+            d.display_phone ? `Connected to <b>${esc(d.display_phone)}</b>` : 'WhatsApp connected',
+            n(
+              d.counts.products,
+              ...({ services: ['service', 'services'], both: ['item', 'items'] }[d.business_type] || [
+                'product',
+                'products',
+              ]),
+            ),
+            n(d.counts.answers, 'answer', 'answers'),
+            d.counts.workflows ? n(d.counts.workflows, 'workflow on', 'workflows on') : '',
+          ]
+            .filter(Boolean)
+            .join(
+              ' · ',
+            )}${d.last_webhook_at ? ` · last message from Meta ${fmtDay(d.last_webhook_at)} ${fmtTime(d.last_webhook_at)}` : ''}</p>
+          <div class="row wrap" style="gap:8px;margin-top:12px">
+            <button class="btn primary" data-goto="inbox">${ic('chat', 'sm')} Open Inbox</button>
+            <button class="btn" data-goto="tester">${ic('play', 'sm')} Test your bot</button>
+            <button class="btn" data-goto="workflows">${ic('flow', 'sm')} Workflows</button>
+          </div>
+          <p class="muted small" style="margin:12px 0 0">Optional extras are still below — workflows, templates, catalog${d.business_type && d.business_type !== 'shop' ? ', opening hours' : ''}${d.owner ? ', one-click connect' : ''}.</p>
+        </div></div>`
+    : `<div class="card setup-progress">
+        <div class="row"><div class="grow"><b>${doneCount} of ${required.length} steps done</b>
+          <p class="muted small">Next: ${next.title}</p></div><b class="pct">${pct}%</b></div>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+        ${d.last_webhook_at ? `<p class="muted small" style="margin-top:8px">${ic('check', 'xs')} Last message from Meta: ${fmtDay(d.last_webhook_at)} ${fmtTime(d.last_webhook_at)}</p>` : ''}
+      </div>`;
   $('#view').innerHTML = page(
     pageHead('Setup', 'From a fresh install to a live WhatsApp bot — one phase at a time.'),
-    `<div class="card setup-progress">
-        <div class="row"><div class="grow"><b>${doneCount} of ${required.length} steps done</b>
-          <p class="muted small">${next ? `Next: ${next.title}` : 'All set — your WhatsApp bot is live 🎉'}</p></div><b class="pct">${pct}%</b></div>
-        <div class="bar"><i style="width:${pct}%"></i></div>
-        ${d.last_webhook_at ? `<p class="muted small" style="margin-top:8px">${ic('check', 'xs')} Last message from Meta: ${new Date(d.last_webhook_at).toLocaleString()}</p>` : ''}
-      </div>
+    `${top}
       <ol class="phase-stepper">${phases
         .map(
           (
             ph,
             i,
           ) => `<li><button type="button" class="ph ${ph === showPhase ? 'on' : ''} ${phaseDone(ph) ? 'done' : ''}" data-phase="${ph}">
-            <span class="ph-dot">${phaseDone(ph) ? ic('check', 'sm') : i + 1}</span><span class="ph-name"><b>${PHASES[ph][2]}</b><small>${steps.filter((s) => s.phase === ph && d.done[s.id]).length}/${steps.filter((s) => s.phase === ph).length}</small></span></button></li>`,
+            <span class="ph-dot">${phaseDone(ph) ? ic('check', 'sm') : i + 1}</span><span class="ph-name"><b>${PHASES[ph][2]}</b><small>${phaseCount(ph)}</small></span></button></li>`,
         )
         .join('')}</ol>
       <h3 class="phase">${ic(PHASES[showPhase][1], 'sm')} ${PHASES[showPhase][0]}</h3>
@@ -327,10 +391,46 @@ views.setup = async () => {
         .join('')}
       <div class="row phase-nav">
         ${phases.indexOf(showPhase) > 0 ? `<button class="btn" data-phase="${phases[phases.indexOf(showPhase) - 1]}">${ic('left', 'sm')} ${PHASES[phases[phases.indexOf(showPhase) - 1]][2]}</button>` : '<span></span>'}
-        ${phases.indexOf(showPhase) < phases.length - 1 ? `<button class="btn primary" data-phase="${phases[phases.indexOf(showPhase) + 1]}">${PHASES[phases[phases.indexOf(showPhase) + 1]][2]} ${ic('right', 'sm')}</button>` : ''}
+        ${
+          !last
+            ? `<button class="btn primary" data-phase="${phases[phases.indexOf(showPhase) + 1]}">${PHASES[phases[phases.indexOf(showPhase) + 1]][2]} ${ic('right', 'sm')}</button>`
+            : `<button class="btn primary" id="setupFinish">${ic('check', 'sm')} ${finished ? 'Setup complete' : 'Finish setup'}</button>`
+        }
       </div>
       <div class="note" style="margin-top:22px">${ic('shield', 'sm')}<span>This CRM uses only Meta’s official WhatsApp Business Platform. It never logs in to WhatsApp Web or uses unofficial tools, follows the 24-hour rule and opt-outs, and limits bot messages — so your number stays in good standing.</span></div>`,
     true,
+  );
+  // Finish: done → the "complete" card at the top; not yet → straight to the first step still to do
+  const fin = $('#setupFinish');
+  if (fin)
+    fin.onclick = () => {
+      if (finished) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return toast('Setup complete 🎉 Your WhatsApp bot is live');
+      }
+      const left = required.filter((s) => !d.done[s.id]);
+      toast(`${n(left.length, 'step', 'steps')} left — next: ${next.title}`, true);
+      setupPhase = next.phase;
+      remember('setup', setupPhase);
+      views.setup().then(() => {
+        const el = $('#step-' + next.id);
+        if (el) {
+          el.open = true;
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      });
+    };
+  $$('[data-goto]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        const g = b.dataset.goto;
+        if (g === 'tester') return botTester();
+        if (g === 'workflows') {
+          automationTab = 'workflows';
+          return go('rules');
+        }
+        go(g);
+      }),
   );
   $$('[data-phase]').forEach(
     (b) =>

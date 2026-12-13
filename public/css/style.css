@@ -5587,3 +5587,34 @@ body.fd-open {
     grid-template-columns: 1fr !important;
   }
 }
+
+/* Setup: finished */
+.setup-done {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  margin-bottom: 18px;
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
+  background: linear-gradient(135deg, var(--brand-50), var(--surface) 70%);
+}
+.setup-done h2 {
+  margin: 2px 0 6px;
+  font-size: 20px;
+}
+.setup-done p {
+  margin: 0;
+}
+.sd-icon {
+  font-size: 40px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+@media (max-width: 640px) {
+  .setup-done {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .setup-done h2 {
+    font-size: 18px;
+  }
+}

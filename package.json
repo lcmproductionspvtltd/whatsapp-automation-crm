@@ -1,6 +1,6 @@
 {
   "name": "whatsapp-automation-crm",
-  "version": "4.7.0",
+  "version": "4.8.0",
   "description": "iBill WhatsApp CRM — self-contained WhatsApp CRM and automation (official WhatsApp Cloud API): inbox, auto-replies in 11 languages, products and services, appointments, workflows and a drag-and-drop flow designer. Zero dependencies, JSON file storage.",
   "main": "server.js",
   "scripts": {
