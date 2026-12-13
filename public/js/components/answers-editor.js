@@ -1,4 +1,4 @@
-/* Editor for answers to customer questions (per product and business-wide). */
+// Editor for answers to customer questions (per product and business-wide).
 'use strict';
 
 // Answers editor (per product, and business-wide)

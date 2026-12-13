@@ -1,4 +1,4 @@
-/* Shared building blocks: page tabs, per-language text editors, time-zone picker. */
+// Shared building blocks: page tabs, per-language text editors, time-zone picker.
 'use strict';
 
 // ---------- languages ----------

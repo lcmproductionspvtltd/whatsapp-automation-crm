@@ -1,4 +1,4 @@
-/* "Test your bot": a pretend WhatsApp chat. Nothing is sent. */
+// "Test your bot": a pretend WhatsApp chat. Nothing is sent.
 'use strict';
 
 // Test your bot — a pretend WhatsApp chat, nothing is sent

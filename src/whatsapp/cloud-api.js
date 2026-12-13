@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { mimeOf, extForMime } = require('../util');
+const { mimeOf, extForMime } = require('../core/util');
 
 const GRAPH_BASE = (process.env.WA_GRAPH_BASE || 'https://graph.facebook.com').replace(/\/$/, '');
 

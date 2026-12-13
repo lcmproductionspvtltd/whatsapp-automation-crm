@@ -1,6 +1,6 @@
 // API: Backup of this business (download / restore) and all chats as a spreadsheet file.
 'use strict';
-const backup = require('../../backup');
+const backup = require('../../core/backup');
 const { fail } = require('../http');
 
 const slug = (s) =>

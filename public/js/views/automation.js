@@ -1,4 +1,4 @@
-/* Automation: business answers, custom rules, built-in flow. */
+// Automation: guide, workflows, business answers, own rules (quick replies) and how the bot decides.
 'use strict';
 
 const TRIGGERS = {

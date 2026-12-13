@@ -1,8 +1,8 @@
 // API: Owner tools: Meta app for one-click connect, and managing accounts.
 'use strict';
-const auth = require('../../auth');
-const store = require('../../store');
-const { getWs, initWs, deleteWs } = require('../../workspace');
+const auth = require('../../core/auth');
+const store = require('../../core/store');
+const { getWs, initWs, deleteWs } = require('../../core/workspace');
 const { fail, isOwner, baseUrl, platform, platformVerifyToken } = require('../http');
 
 module.exports = {
@@ -145,7 +145,7 @@ module.exports = {
   // Owner: one file with the whole server — every business, all logins and team members
   'GET server_backup': ({ acc, res }) => {
     if (!isOwner(acc)) fail('Only the owner can do this', 403);
-    const backup = require('../../backup');
+    const backup = require('../../core/backup');
     let file;
     try {
       file = backup.encode(backup.packServer());
@@ -162,7 +162,7 @@ module.exports = {
   },
   'POST server_restore': ({ acc, raw }) => {
     if (!isOwner(acc)) fail('Only the owner can do this', 403);
-    const backup = require('../../backup');
+    const backup = require('../../core/backup');
     let files;
     try {
       files = backup.unpackServer(backup.decode(raw));

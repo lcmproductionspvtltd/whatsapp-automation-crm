@@ -1,4 +1,4 @@
-/* Small helpers: DOM lookups, escaping, formatting, icons, contact display. */
+// Small helpers: DOM lookups, escaping, formatting, icons, contact display.
 'use strict';
 
 const $ = (s, el = document) => el.querySelector(s);

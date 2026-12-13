@@ -1,12 +1,12 @@
 // API: Conversations, messages and contacts.
 'use strict';
-const auth = require('../../auth');
+const auth = require('../../core/auth');
 const languages = require('../../bot/languages');
-const store = require('../../store');
+const store = require('../../core/store');
 const bot = require('../../bot/engine');
 const messenger = require('../../whatsapp/messenger');
 const path = require('path');
-const { kindOf, nowIso } = require('../../util');
+const { kindOf, nowIso } = require('../../core/util');
 const { fail, STAGES, clearNeeds } = require('../http');
 
 // Team members: who can see a chat, and who sent a message

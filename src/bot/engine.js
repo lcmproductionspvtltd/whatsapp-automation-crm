@@ -7,7 +7,7 @@ const wa = require('../whatsapp/cloud-api');
 const nlu = require('./nlu');
 const languages = require('./languages');
 const ai = require('./ai');
-const { sleep, nowIso } = require('../util');
+const { sleep, nowIso } = require('../core/util');
 
 const queues = new Map(); // one customer at a time, so replies never get mixed up
 function enqueue(key, fn) {

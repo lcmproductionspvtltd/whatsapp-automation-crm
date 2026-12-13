@@ -1,4 +1,4 @@
-/* Settings, in tabs: General · Messages · Languages · Human touch · Safety · Account. */
+// Settings, in tabs: General · Messages · Languages · Human touch · Safety · Account (with backup & restore).
 'use strict';
 
 let settingsTab = recall('settings', 'general');

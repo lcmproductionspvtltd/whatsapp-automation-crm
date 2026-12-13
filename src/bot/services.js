@@ -358,33 +358,6 @@ const WHEN_RE = new RegExp(
 );
 const hasWhen = (text) => WHEN_RE.test(String(text || ''));
 
-// Words that may sit inside a day/time ("tomorrow AT 6", "next week ON monday", "10 30")
-const JOIN = new Set([
-  'at',
-  'on',
-  'by',
-  'around',
-  'after',
-  'before',
-  'or',
-  'and',
-  'the',
-  'of',
-  'next',
-  'this',
-  'to',
-  '-',
-  '–',
-  'ke',
-  'ko',
-  'ku',
-  'il',
-  'നു',
-  'को',
-  'के',
-  'बजे',
-  'في',
-]);
 const EDGE = new Set(['at', 'on', 'by', 'for', 'the', 'to', 'and', 'or', '-', '–']);
 /** Just the day / time part of a message: "Can I book for Saturday 5pm?" → "Saturday 5pm". */
 function whenPart(text) {

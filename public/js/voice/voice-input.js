@@ -1,4 +1,4 @@
-/* "Record or upload a voice note" control used in forms. */
+// "Record or upload a voice note" control used in forms.
 'use strict';
 
 /** Small "record or upload a voice note" control used in product & flow forms. */

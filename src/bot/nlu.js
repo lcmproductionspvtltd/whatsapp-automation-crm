@@ -3,7 +3,7 @@
 // Hindi and Arabic.
 // Fully offline — no AI service needed.
 'use strict';
-const { norm } = require('../util');
+const { norm } = require('../core/util');
 const languages = require('./languages');
 
 // What customers ask, and the words they use for it. Order matters for display only.

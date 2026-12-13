@@ -1,4 +1,4 @@
-/* Inbox: conversations, chat, voice notes, contact panel, templates. */
+// Inbox: conversations, chat, voice notes, contact panel, templates.
 'use strict';
 
 const chat = {
@@ -29,11 +29,6 @@ const loadTeam = () =>
   api('team')
     .then((t) => (teamList = t.members))
     .catch(() => {});
-const memberName = (id) => {
-  const m = teamList.find((x) => x.id === id);
-  return m ? m.name || m.username : '';
-};
-
 views.inbox = () => {
   $('#view').innerHTML = `
     <div class="inbox no-panel" id="inbox">

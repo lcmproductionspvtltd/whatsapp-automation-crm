@@ -5,8 +5,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const store = require('./store');
-const { TEXT_DEFAULTS } = require('./bot/languages');
-const { SERVICE_TEXT, BOTH_TEXT } = require('./bot/services');
+const { TEXT_DEFAULTS } = require('../bot/languages');
+const { SERVICE_TEXT, BOTH_TEXT } = require('../bot/services');
 
 const DEFAULTS = {
   phone_number_id: '',

@@ -16,11 +16,11 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const auth = require('../auth');
-const { getWs } = require('../workspace');
+const auth = require('../core/auth');
+const { getWs } = require('../core/workspace');
 const messenger = require('../whatsapp/messenger');
 const wa = require('../whatsapp/cloud-api');
-const { ALLOWED, nowIso, sleep } = require('../util');
+const { ALLOWED, nowIso, sleep } = require('../core/util');
 
 const STAGES = ['new', 'interested', 'hot lead', 'customer', 'lost'];
 

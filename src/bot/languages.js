@@ -3,7 +3,7 @@
 // Settings: `languages` = languages the business replies in (comma list), `default_language`,
 //           `reply_language` = 'auto' (match the customer) or a fixed language code.
 'use strict';
-const { norm } = require('../util');
+const { norm } = require('../core/util');
 
 const LANGS = {
   en: { name: 'English', native: 'English' },
@@ -403,4 +403,4 @@ const TEXT_DEFAULTS = {
   },
 };
 
-module.exports = { detect, enabled, defaultLang, choose, pick, answerText, hasContent, WORDS, TEXT_DEFAULTS };
+module.exports = { enabled, defaultLang, choose, pick, answerText, hasContent, WORDS, TEXT_DEFAULTS };

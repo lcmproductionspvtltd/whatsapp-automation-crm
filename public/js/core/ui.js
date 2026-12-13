@@ -1,4 +1,4 @@
-/* Toasts, dialogs and page building blocks shared by every screen. */
+// Toasts, dialogs and page building blocks shared by every screen.
 'use strict';
 
 // ---------------- toasts & dialogs ----------------

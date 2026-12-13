@@ -7,15 +7,15 @@ const path = require('path');
 const os = require('os');
 const zlib = require('zlib');
 
-const store = require('./src/store');
+const store = require('./src/core/store');
 const api = require('./src/api');
-const auth = require('./src/auth');
+const auth = require('./src/core/auth');
 const webhook = require('./src/whatsapp/webhook');
 const restApi = require('./src/integrations/rest-api');
 const { oggToWebm } = require('./src/whatsapp/ogg');
-const tunnel = require('./src/tunnel');
-const { getWs, initWs, applyEnv } = require('./src/workspace');
-const { mimeOf } = require('./src/util');
+const tunnel = require('./src/core/tunnel');
+const { getWs, initWs, applyEnv } = require('./src/core/workspace');
+const { mimeOf } = require('./src/core/util');
 
 const PORT = Number(process.env.PORT || 3000);
 const TRUST_PROXY = Boolean(process.env.RENDER || process.env.TRUST_PROXY);
@@ -259,7 +259,7 @@ let LOCAL_KEY = '';
     initWs(owner.id);
     // Hosts without a disk start empty: reload the owner's data from a backup link if one is set
     if (admin && process.env.RESTORE_URL)
-      require('./src/backup')
+      require('./src/core/backup')
         .restoreFromUrl(getWs(owner.id), process.env.RESTORE_URL)
         .then((ok) => ok && applyEnv(initWs(owner.id)));
   }

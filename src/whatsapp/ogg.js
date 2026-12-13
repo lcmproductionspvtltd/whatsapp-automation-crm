@@ -247,7 +247,6 @@ function webmToOgg(input) {
 }
 
 const isWebm = (buf) => buf.length > 4 && buf.readUInt32BE(0) === ID.EBML;
-const isOgg = (buf) => buf.length > 4 && buf.toString('ascii', 0, 4) === 'OggS';
 
 // ---------- Ogg/Opus -> WebM/Opus (for iPhone / Safari playback of WhatsApp voice notes) ----------
 // Safari plays WebM/Opus (iOS 17.4+) but not reliably Ogg/Opus. Same audio, different box.
@@ -367,4 +366,4 @@ function oggToWebm(input) {
   return Buffer.concat([ebml, master(0x18538067, [info, tracks, ...clusters])]);
 }
 
-module.exports = { webmToOgg, oggToWebm, isWebm, isOgg };
+module.exports = { webmToOgg, oggToWebm, isWebm };

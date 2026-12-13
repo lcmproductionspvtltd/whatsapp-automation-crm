@@ -1,10 +1,10 @@
 // API: Connecting a WhatsApp number (manual or Meta one-click), its settings and templates.
 'use strict';
 const { SERVICE_TEXT, BOTH_TEXT } = require('../../bot/services');
-const auth = require('../../auth');
+const auth = require('../../core/auth');
 const wa = require('../../whatsapp/cloud-api');
-const tunnel = require('../../tunnel');
-const { getWs, DEFAULTS, SECRET_KEYS } = require('../../workspace');
+const tunnel = require('../../core/tunnel');
+const { getWs, DEFAULTS, SECRET_KEYS } = require('../../core/workspace');
 const { fail, baseUrl, maskedSettings, platform } = require('../http');
 
 module.exports = {

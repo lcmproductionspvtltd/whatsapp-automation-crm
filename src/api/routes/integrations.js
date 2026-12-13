@@ -1,7 +1,7 @@
 // API: Integrations — API keys for other software, and outgoing webhooks to it.
 'use strict';
 const crypto = require('crypto');
-const { nowIso } = require('../../util');
+const { nowIso } = require('../../core/util');
 const { fail, baseUrl } = require('../http');
 const restApi = require('../../integrations/rest-api');
 const outbound = require('../../integrations/outbound');

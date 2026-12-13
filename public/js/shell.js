@@ -1,4 +1,4 @@
-/* App frame: navigation menu, router, background refresh. */
+// App frame: navigation menu, router, background refresh.
 'use strict';
 
 // Menu: [view, icon, label, shown in the phone's bottom bar, platform owner only]

@@ -1,5 +1,5 @@
-/* Integrations → Connected apps: Google Sheets, Slack, Discord, Teams, Telegram, Zapier / Make / n8n,
-   and importing contacts or products from a Google Sheet. */
+// Integrations → Connected apps: Google Sheets, Slack, Discord, Teams, Telegram, Zapier / Make / n8n,
+// and importing contacts or products from a Google Sheet.
 'use strict';
 
 const APP_INFO = {

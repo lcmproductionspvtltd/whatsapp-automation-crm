@@ -1,6 +1,6 @@
 data/
+docs/
 demo/engine.js
-demo/app.js
+demo/index.html
 demo/js/
 demo/css/
-GUIDE.md

@@ -1,6 +1,6 @@
 // API: Team — agents and managers who share this business's inbox, each with their own login.
 'use strict';
-const auth = require('../../auth');
+const auth = require('../../core/auth');
 const { fail } = require('../http');
 
 // Only the business itself (not a team member) manages the team
@@ -34,7 +34,7 @@ module.exports = {
     const m = memberOf(ws, body.id);
     if (body.name !== undefined) m.name = String(body.name).trim() || m.username;
     if (body.team_role) m.team_role = body.team_role === 'manager' ? 'manager' : 'agent';
-    require('../../store').save('accounts');
+    require('../../core/store').save('accounts');
     return { ok: true };
   },
 

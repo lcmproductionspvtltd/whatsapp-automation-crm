@@ -1,4 +1,4 @@
-/* Records voice notes with the microphone (WhatsApp voice-note ready). */
+// Records voice notes with the microphone (WhatsApp voice-note ready).
 'use strict';
 
 // Voice notes: recorder + player

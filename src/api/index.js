@@ -1,7 +1,7 @@
 // JSON API for the dashboard: /api/<action>. Each area of the app has its own file in routes/.
 'use strict';
-const auth = require('../auth');
-const { getWs } = require('../workspace');
+const auth = require('../core/auth');
+const { getWs } = require('../core/workspace');
 const { fail, HttpError } = require('./http');
 
 const handlers = Object.assign(

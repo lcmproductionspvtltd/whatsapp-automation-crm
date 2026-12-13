@@ -1,4 +1,4 @@
-/* Connect a WhatsApp number. */
+// Connect a WhatsApp number (one-click with Meta, or by hand).
 'use strict';
 
 views.connect = async () => {

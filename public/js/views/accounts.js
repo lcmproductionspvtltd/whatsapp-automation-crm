@@ -1,4 +1,4 @@
-/* Owner: accounts and the Meta app. */
+// Owner: business accounts, the Meta app, shared AI and the server backup.
 'use strict';
 
 // ACCOUNTS (owner)

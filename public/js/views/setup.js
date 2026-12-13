@@ -1,4 +1,4 @@
-/* Setup guide: step by step from a fresh install to a live WhatsApp bot, with live progress. */
+// Setup guide: step by step from a fresh install to a live WhatsApp bot, with live progress.
 'use strict';
 
 const META = {

@@ -2,7 +2,7 @@
 'use strict';
 const bot = require('../../bot/engine');
 const nlu = require('../../bot/nlu');
-const { nowIso } = require('../../util');
+const { nowIso } = require('../../core/util');
 const { fail, cleanAnswers } = require('../http');
 
 // One pretend customer per account for "Test your bot" (kept in memory only)

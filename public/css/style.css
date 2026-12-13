@@ -1642,10 +1642,6 @@ tbody tr:hover td {
 :where(:root[data-theme='dark']) .pcard .price {
   color: #4fe0bd;
 }
-.pcard .kw {
-  color: var(--muted);
-  font-size: 12.5px;
-}
 .pcard .media-row {
   display: flex;
   gap: 6px;
@@ -2648,46 +2644,6 @@ details.card[open] > summary {
   font-weight: 600;
   color: var(--text-2);
 }
-.lf-tabs {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  background: var(--surface-3);
-  border-radius: 10px;
-  overflow-x: auto;
-  max-width: 100%;
-  scrollbar-width: none;
-}
-.lf-tab {
-  position: relative;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted);
-  padding: 5px 10px 5px 10px;
-  border-radius: 7px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.lf-tab.on {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-sm);
-}
-.lf-tab i {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  margin-left: 6px;
-  vertical-align: middle;
-  background: var(--line-2);
-}
-.lf-tab i.full {
-  background: var(--brand);
-}
 .lf-box[dir='rtl'] {
   text-align: right;
 }
@@ -2709,73 +2665,7 @@ details.card[open] > summary {
 }
 
 /* ===================== language picker ===================== */
-.lang-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 10px;
-  margin-top: 14px;
-}
-.lang-card {
-  position: relative;
-  display: flex;
-  gap: 12px;
-  padding: 14px;
-  border: 1.5px solid var(--line);
-  border-radius: 14px;
-  cursor: pointer;
-  background: var(--surface);
-  transition:
-    border-color 0.15s,
-    background 0.15s;
-}
-.lang-card input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.lang-card.on {
-  border-color: var(--brand);
-  background: var(--brand-50);
-}
-.lang-card:focus-within {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent);
-}
-.lc-check {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
-  border: 1.5px solid var(--line-2);
-  display: grid;
-  place-items: center;
-  flex: none;
-  color: transparent;
-  margin-top: 1px;
-}
-.lang-card.on .lc-check {
-  background: var(--brand);
-  border-color: var(--brand);
-  color: #fff;
-}
-.lc-body {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.lc-body b {
-  font-size: 15px;
-}
-.lc-body small {
-  color: var(--muted);
-  font-size: 12px;
-}
-.lc-sample {
-  margin-top: 6px;
-  font-size: 12.5px;
-  color: var(--text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+
 .radio-cards {
   display: grid;
   gap: 10px;
@@ -2882,25 +2772,6 @@ details.card[open] > summary {
 }
 .answer .lang-field {
   margin-top: 2px;
-}
-.voice-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.voice-row > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.voice-row em {
-  font-style: normal;
-  color: var(--faint);
-}
-.voice-row .vslot {
-  flex: 1;
-  min-width: 220px;
 }
 .add-topics {
   margin-top: 16px;
@@ -3155,15 +3026,6 @@ ol.flow {
   .ex-rule {
     width: auto;
   }
-  .lang-cards {
-    grid-template-columns: 1fr 1fr;
-  }
-  .lang-card {
-    padding: 12px;
-  }
-  .lc-sample {
-    display: none;
-  }
   .guide-top {
     flex-wrap: wrap;
   }
@@ -3228,12 +3090,6 @@ ol.flow {
     flex-direction: column;
     gap: 6px;
   }
-  .lf-tabs {
-    width: 100%;
-  }
-  .lf-tab {
-    flex: 1 0 auto;
-  }
   [data-panel='answers'] > .card {
     padding: 10px;
   }
@@ -3265,8 +3121,7 @@ ol.flow {
 .conv .preview,
 .ex-in,
 .ex-out,
-.st-preview,
-.lc-sample {
+.st-preview {
   unicode-bidi: plaintext;
 }
 
@@ -3956,14 +3811,6 @@ ol.flow {
 .err-table code {
   font-size: 12px;
 }
-.tpl-preview {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 10px 10px 10px 2px;
-  background: var(--chat-bg);
-  font-size: 13px;
-  line-height: 1.5;
-}
 @media (max-width: 900px) {
   .ep {
     grid-template-columns: 52px 1fr;
@@ -4344,10 +4191,8 @@ ol.flow {
    people who ask for less motion (and on battery-saver devices that set it). */
 .conv,
 .pcard,
-.contact-row,
 .key-row,
-.app-row,
-.a-row {
+.app-row {
   content-visibility: auto;
   contain-intrinsic-size: auto 72px;
 }

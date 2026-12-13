@@ -1,4 +1,4 @@
-/* Products (with media, answers and voice notes) and the WhatsApp catalog. */
+// Products and services (with media, answers and voice notes) and the WhatsApp catalog.
 'use strict';
 
 let productsTab = recall('products', 'list');

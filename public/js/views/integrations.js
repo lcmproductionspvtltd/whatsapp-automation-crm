@@ -1,5 +1,5 @@
-/* Integrations: connected apps (Google Sheets, Slack, Discord, Teams, Telegram, Zapier/Make/n8n)
-   and the REST API for any other software. */
+// Integrations: connected apps (Google Sheets, Slack, Discord, Teams, Telegram, Zapier/Make/n8n)
+// and the REST API for any other software.
 'use strict';
 
 let integrationsTab = recall('integrations', 'apps');

@@ -4,7 +4,7 @@
 const { fail } = require('../http');
 const W = require('../../automation/workflows');
 const P = require('../../automation/presets');
-const { nowIso } = require('../../util');
+const { nowIso } = require('../../core/util');
 
 const needsTemplate = (wf) =>
   (wf.steps || []).some((s) => s.type === 'template' && !s.template) ||

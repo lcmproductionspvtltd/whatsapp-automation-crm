@@ -2,7 +2,7 @@
 'use strict';
 const path = require('path');
 const wa = require('./cloud-api');
-const { nowIso } = require('../util');
+const { nowIso } = require('../core/util');
 
 const windowOpen = (c) => Boolean(c.last_inbound_at && Date.now() - Date.parse(c.last_inbound_at) < 86400e3);
 

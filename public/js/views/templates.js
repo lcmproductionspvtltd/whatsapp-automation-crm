@@ -1,4 +1,4 @@
-/* Message templates (from Meta). */
+// Message templates (from Meta).
 'use strict';
 
 views.templates = async () => {

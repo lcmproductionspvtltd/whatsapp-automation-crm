@@ -6,3 +6,11 @@ node_modules/
 .version
 .old-version-*/
 _old-version-*/
+
+# live demo — built from public/ and src/bot by `npm run demo` (only its own sources are kept)
+demo/engine.js
+demo/index.html
+demo/manifest.json
+demo/js/
+demo/css/
+demo/icons/

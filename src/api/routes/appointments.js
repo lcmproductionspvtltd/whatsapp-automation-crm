@@ -5,7 +5,7 @@ const messenger = require('../../whatsapp/messenger');
 const outbound = require('../../integrations/outbound');
 const appt = require('../../bot/appointments');
 const { SVC } = require('../../bot/services');
-const { nowIso } = require('../../util');
+const { nowIso } = require('../../core/util');
 
 const sender = (acc) => ({ agent_id: acc.id, agent_name: acc.name || acc.username });
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

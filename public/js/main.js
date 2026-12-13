@@ -1,4 +1,4 @@
-/* Start the app. */
+// Start the app.
 'use strict';
 
 boot().catch((e) => {

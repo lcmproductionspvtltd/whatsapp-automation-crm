@@ -1,4 +1,4 @@
-/* Contacts list and stats. */
+// Contacts: list, search, filters, tags and stages, import and stats.
 'use strict';
 
 views.contacts = async () => {

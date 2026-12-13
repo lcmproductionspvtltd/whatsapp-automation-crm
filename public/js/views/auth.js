@@ -1,4 +1,4 @@
-/* Login, optional sign-up, and the required password change after the first login. */
+// Login, optional sign-up, and the required password change after the first login.
 'use strict';
 
 let me = null;

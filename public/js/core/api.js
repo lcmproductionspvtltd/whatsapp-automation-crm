@@ -1,4 +1,4 @@
-/* Talks to the server (/api/...) and uploads files. */
+// Talks to the server (/api/...) and uploads files.
 'use strict';
 
 async function api(action, { body, query, raw, headers } = {}) {

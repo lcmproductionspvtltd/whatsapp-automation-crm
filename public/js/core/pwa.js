@@ -1,4 +1,4 @@
-/* Installable app (PWA): service worker, "Install app" button, app-icon badge. */
+// Installable app (PWA): service worker, "Install app" button, app-icon badge.
 'use strict';
 
 const pwa = {

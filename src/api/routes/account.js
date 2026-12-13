@@ -1,8 +1,8 @@
 // API: Login, sign-up and the current user.
 'use strict';
 const languages = require('../../bot/languages');
-const auth = require('../../auth');
-const { initWs } = require('../../workspace');
+const auth = require('../../core/auth');
+const { initWs } = require('../../core/workspace');
 const { platform } = require('../http');
 
 module.exports = {

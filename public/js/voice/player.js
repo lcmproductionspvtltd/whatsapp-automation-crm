@@ -1,4 +1,4 @@
-/* Voice-note player with waveform, seek and speed. One shared <audio> element. */
+// Voice-note player with waveform, seek and speed. One shared <audio> element.
 'use strict';
 
 // Waveform bars (decorative, stable per message)

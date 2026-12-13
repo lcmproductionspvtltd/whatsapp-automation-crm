@@ -9,9 +9,9 @@
 // window (outside it a step sends its approved template, or is skipped); quiet hours; a gentle pace for
 // broadcasts. Light on CPU: one timer every 20 s that only looks at what is due.
 'use strict';
-const auth = require('../auth');
-const { getWs } = require('../workspace');
-const { nowIso } = require('../util');
+const auth = require('../core/auth');
+const { getWs } = require('../core/workspace');
+const { nowIso } = require('../core/util');
 const appt = require('../bot/appointments');
 
 const engine = () => require('../bot/engine'); // loaded late: the bot engine also uses this file
@@ -361,7 +361,6 @@ async function advance(ws, r, { simulate = false } = {}) {
 }
 // ---------- flow designer workflows (nodes + connections) ----------
 // Ports: most nodes "next"; condition "yes"/"no"; reply "o0".."o9", "other", "timeout"; split "a"/"b".
-const NODE_TYPES = [...STEP_TYPES, 'reply', 'split'];
 const nodeOf = (wf, id) => (wf.graph.nodes || []).find((n) => n.id === id) || null;
 const nextOf = (wf, id, port = 'next') => {
   const e = (wf.graph.edges || []).find((x) => x.from === id && (x.port || 'next') === port);
@@ -951,7 +950,6 @@ function linearView(graph) {
 module.exports = {
   TRIGGERS,
   OUTSIDE_WINDOW,
-  STEP_TYPES,
   CHECKS,
   flows,
   runsOf,
@@ -959,15 +957,12 @@ module.exports = {
   onEvent,
   startByKeyword,
   takeReply,
-  NODE_TYPES,
   snapshot,
   changed,
   test,
-  tick,
   scan,
   startClock,
   clean,
-  localEpoch,
   finish,
   saveRuns,
   saveFlows,

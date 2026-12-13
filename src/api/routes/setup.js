@@ -1,6 +1,6 @@
 // API: the Setup guide — which steps are done, worked out from real data where possible.
 'use strict';
-const { DEFAULTS } = require('../../workspace');
+const { DEFAULTS } = require('../../core/workspace');
 const { fail, isOwner, baseUrl, platform } = require('../http');
 
 // Steps that happen inside Meta's websites: the user ticks them off themselves

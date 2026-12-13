@@ -4,7 +4,7 @@
 // (2 at a time, 2 retries, capped) so a slow app never slows message handling or the CPU.
 'use strict';
 const crypto = require('crypto');
-const { nowIso } = require('../util');
+const { nowIso } = require('../core/util');
 
 const TYPES = {
   sheets: { name: 'Google Sheets', fields: ['url'] },
@@ -31,7 +31,6 @@ const EVENTS = {
   'message.status': 'Message delivered / read / failed',
 };
 const DEFAULT_EVENTS = ['message.received', 'order.received', 'booking.requested', 'chat.needs_reply'];
-const NOTIFY = new Set(['slack', 'discord', 'teams', 'telegram']);
 const MAX_APPS = 20;
 
 const mask = (s) => (s ? '••••' + String(s).slice(-4) : '');
@@ -453,14 +452,12 @@ module.exports = {
   TYPES,
   EVENTS,
   DEFAULT_EVENTS,
-  NOTIFY,
   emit,
   test,
   view,
   save,
   remove,
   sheetImport,
-  parseCsv,
-  csvUrl,
+  csvUrl, // link checks, exported for the test suite
   checkUrl,
 };

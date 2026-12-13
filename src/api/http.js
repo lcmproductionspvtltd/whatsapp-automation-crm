@@ -3,10 +3,10 @@
 const { hasContent } = require('../bot/languages');
 const crypto = require('crypto');
 const path = require('path');
-const auth = require('../auth');
-const store = require('../store');
-const tunnel = require('../tunnel');
-const { DEFAULTS, SECRET_KEYS } = require('../workspace');
+const auth = require('../core/auth');
+const store = require('../core/store');
+const tunnel = require('../core/tunnel');
+const { DEFAULTS, SECRET_KEYS } = require('../core/workspace');
 
 class HttpError extends Error {
   constructor(status, msg) {

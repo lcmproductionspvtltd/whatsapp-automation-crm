@@ -79,7 +79,7 @@ const PROVIDERS = {
 
 // The owner can share one AI account with every business on this server (Accounts → Shared AI).
 function platformAi() {
-  const c = require('../auth').config();
+  const c = require('../core/auth').config();
   c.meta = c.meta || {};
   return (c.meta.ai = c.meta.ai || {
     provider: 'openai',
@@ -328,4 +328,4 @@ async function test(ws, c) {
   return t.replace(/\[\[[^\]]*\]\]/g, '').trim();
 }
 
-module.exports = { reply, test, enabled, models, cfg, PROVIDERS, platformAi, platformReady };
+module.exports = { reply, test, enabled, models, PROVIDERS, platformAi, platformReady };

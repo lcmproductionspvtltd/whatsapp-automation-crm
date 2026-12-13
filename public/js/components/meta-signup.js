@@ -1,4 +1,4 @@
-/* Meta Embedded Signup: official one-click connect, incl. coexistence. */
+// Meta Embedded Signup: official one-click connect, incl. coexistence.
 'use strict';
 
 // Meta Embedded Signup — official one-click connect (new number or coexistence)

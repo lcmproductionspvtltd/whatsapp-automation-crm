@@ -4,7 +4,7 @@
 'use strict';
 const fs = require('fs');
 const wa = require('./cloud-api');
-const { nowIso } = require('../util');
+const { nowIso } = require('../core/util');
 
 const REFRESH_MS = 12 * 3600e3;
 const busy = new Set();

@@ -1,5 +1,5 @@
-/* Appointments (service businesses): requests from WhatsApp + bookings you add; confirm, move, cancel —
-   the patient gets a WhatsApp message each time. Opening hours and slots live here too. */
+// Appointments (service businesses): requests from WhatsApp + bookings you add; confirm, move, cancel —
+// the patient gets a WhatsApp message each time. Opening hours and slots live here too.
 'use strict';
 
 let apptTab = recall('appointments', 'requests');

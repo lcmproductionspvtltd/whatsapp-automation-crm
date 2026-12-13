@@ -275,6 +275,5 @@ module.exports = {
   label,
   hoursText,
   addDays,
-  DEFAULT_HOURS,
   active,
 };

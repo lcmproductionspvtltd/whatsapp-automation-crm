@@ -2,13 +2,13 @@
 // each event carries the business phone_number_id, which tells us which account it belongs to.
 'use strict';
 const crypto = require('crypto');
-const auth = require('../auth');
-const { getWs } = require('../workspace');
+const auth = require('../core/auth');
+const { getWs } = require('../core/workspace');
 const wa = require('./cloud-api');
 const bot = require('../bot/engine');
 const outbound = require('../integrations/outbound');
 const messenger = require('./messenger');
-const { nowIso } = require('../util');
+const { nowIso } = require('../core/util');
 
 const allWs = () => auth.businesses().map((a) => getWs(a.id));
 const wsByPhoneId = (pid) => allWs().find((w) => w.get('phone_number_id') && w.get('phone_number_id') === String(pid));

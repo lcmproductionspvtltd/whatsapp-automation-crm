@@ -4,7 +4,7 @@ const ogg = require('../../whatsapp/ogg');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { ALLOWED, kindOf, nowIso } = require('../../util');
+const { ALLOWED, kindOf, nowIso } = require('../../core/util');
 const { fail, cleanAnswers } = require('../http');
 const wa = require('../../whatsapp/cloud-api');
 

@@ -1,3 +1,4 @@
+// Small shared helpers: time, sleep, text normalising for matching, file types.
 'use strict';
 const path = require('path');
 
